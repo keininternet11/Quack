@@ -7,9 +7,9 @@ Es gibt zwei Sounds. **Sound 1** ist eine Ente, **Sound 2** kommt standardmäßi
 
 ## ⬇️ Download
 
-**[QuackSetup.exe herunterladen](https://github.com/keininternet11/quack/releases/latest/download/QuackSetup.exe)** (Windows 10/11)
+**[QuackSetup.exe herunterladen](https://github.com/keininternet11/Quack/releases/latest/download/QuackSetup.exe)** (Windows 10/11)
 
-Oder unter **[Releases](https://github.com/keininternet11/quack/releases/latest)**, dort liegt auch die Anleitung als HTML-Datei.
+Oder unter **[Releases](https://github.com/keininternet11/Quack/releases/latest)**, dort liegt auch die Anleitung als HTML-Datei.
 
 > **Windows-Warnung?** Quack ist nicht offiziell signiert. Bei „Der Computer wurde durch Windows geschützt“ klickst du auf **Weitere Informationen → Trotzdem ausführen**.
 > Wird das Setup komplett blockiert, ist die *Intelligente App-Steuerung* an:
