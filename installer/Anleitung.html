@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quack – Anleitung</title>
+<style>
+  :root {
+    --bg: #fffaf0;
+    --card: #ffffff;
+    --text: #2b2418;
+    --muted: #6f6450;
+    --line: #eadfc8;
+    --accent: #f2a51a;
+    --accent-dark: #b86e00;
+    --accent-soft: #fff1cf;
+    --code-bg: #2b2418;
+    --code-text: #ffe9b3;
+    --warn-bg: #fff4e5;
+    --warn-line: #f0b35a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17140f;
+      --card: #211d16;
+      --text: #f3ead8;
+      --muted: #b5a88f;
+      --line: #3a3326;
+      --accent: #f5b335;
+      --accent-dark: #ffc95c;
+      --accent-soft: #33291a;
+      --code-bg: #0f0d0a;
+      --code-text: #ffd98a;
+      --warn-bg: #2d2416;
+      --warn-line: #a8772c;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--text);
+    background: var(--bg);
+  }
+  header {
+    background: linear-gradient(135deg, #f7c548 0%, #f2a51a 55%, #e8890c 100%);
+    color: #2b1d05;
+    padding: 48px 24px 40px;
+    text-align: center;
+  }
+  header .ente { font-size: 64px; line-height: 1; display: inline-block; animation: wackeln 2.4s ease-in-out infinite; }
+  @keyframes wackeln { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+  @media (prefers-reduced-motion: reduce) { header .ente { animation: none; } }
+  header h1 { margin: 10px 0 4px; font-size: 44px; letter-spacing: -0.5px; }
+  header p { margin: 0; font-size: 18px; opacity: .85; }
+
+  nav {
+    position: sticky; top: 0; z-index: 5;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  nav .innen { max-width: 860px; margin: 0 auto; padding: 0 16px; display: flex; gap: 4px; }
+  nav a {
+    display: inline-block; padding: 12px 12px;
+    color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600;
+    border-bottom: 3px solid transparent;
+  }
+  nav a:hover { color: var(--text); border-bottom-color: var(--accent); }
+
+  main { max-width: 860px; margin: 0 auto; padding: 28px 16px 60px; }
+  section {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 24px 28px;
+    margin-bottom: 20px;
+    scroll-margin-top: 64px;
+  }
+  h2 { margin: 0 0 14px; font-size: 24px; display: flex; align-items: center; gap: 10px; }
+  h2 .nr {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--accent); color: #2b1d05; font-size: 16px; flex-shrink: 0;
+  }
+  h3 { margin: 22px 0 8px; font-size: 17px; }
+  p { margin: 8px 0; }
+  ol, ul { padding-left: 22px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  .klein { color: var(--muted); font-size: 14px; }
+
+  kbd {
+    display: inline-block; min-width: 24px; padding: 1px 7px;
+    font-family: inherit; font-size: 13px; font-weight: 600; text-align: center;
+    background: var(--accent-soft); color: var(--text);
+    border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px;
+  }
+  code {
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px;
+    background: var(--accent-soft); padding: 1px 6px; border-radius: 5px;
+  }
+  .befehl {
+    position: relative;
+    background: var(--code-bg); color: var(--code-text);
+    border-radius: 10px; padding: 12px 16px; margin: 10px 0;
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px;
+    overflow-x: auto; white-space: pre;
+  }
+  .befehl button {
+    position: absolute; top: 8px; right: 8px;
+    background: rgba(255,255,255,.12); color: var(--code-text);
+    border: 0; border-radius: 6px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  .befehl button:hover { background: rgba(255,255,255,.22); }
+
+  .hinweis {
+    background: var(--warn-bg); border-left: 4px solid var(--warn-line);
+    border-radius: 8px; padding: 12px 16px; margin: 14px 0;
+  }
+  .hinweis strong:first-child { display: block; margin-bottom: 2px; }
+
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .4px; font-weight: 700; }
+  tr:last-child td { border-bottom: 0; }
+
+  .menue { display: grid; gap: 8px; margin: 12px 0; }
+  .menue div {
+    display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  }
+  .menue b {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border-radius: 8px;
+    background: var(--accent-soft); border: 1px solid var(--line); font-size: 15px;
+  }
+  .menue span small { display: block; color: var(--muted); font-size: 14px; }
+  .menue .gruppe { border-color: var(--accent); }
+
+  .sounds { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+  .sound { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .sound .titel { font-weight: 700; font-size: 17px; }
+  .sound .wo { color: var(--muted); font-size: 14px; }
+  @media (max-width: 600px) { .sounds { grid-template-columns: 1fr; } section { padding: 20px 18px; } header h1 { font-size: 36px; } }
+
+  .problem { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .problem:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  .problem h3 { margin: 0 0 4px; }
+
+  footer { text-align: center; color: var(--muted); font-size: 14px; padding: 10px 16px 40px; }
+  footer .ente { font-size: 28px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="ente" aria-hidden="true">🦆</div>
+  <h1>Quack</h1>
+  <p>Dein PC quakt, wenn du bestimmte Tasten drückst.</p>
+</header>
+
+<nav>
+  <div class="innen">
+    <a href="#installieren">Installieren</a>
+    <a href="#benutzen">Benutzen</a>
+    <a href="#einstellungen">Einstellungen</a>
+    <a href="#tasten">Tastennamen</a>
+    <a href="#sounds">Sounds</a>
+    <a href="#probleme">Probleme</a>
+    <a href="#deinstallieren">Deinstallieren</a>
+    <a href="#profis">Für Profis</a>
+  </div>
+</nav>
+
+<main>
+
+  <section>
+    <p>Quack läuft unsichtbar im Hintergrund und funktioniert in jedem Programm, egal ob Browser, Discord oder Spiel. Es gibt zwei Sounds: <strong>Sound 1</strong> ist eine Ente, <strong>Sound 2</strong> kommt standardmäßig bei der <kbd>⌫ Rücktaste</kbd>.</p>
+  </section>
+
+  <section id="installieren">
+    <h2><span class="nr">1</span> Installieren</h2>
+    <ol>
+      <li><strong>QuackSetup.exe</strong> starten.</li>
+      <li>Kommt eine blaue Warnung („Der Computer wurde durch Windows geschützt“), klickst du auf <strong>Weitere Informationen</strong> und dann auf <strong>Trotzdem ausführen</strong>. Die Warnung kommt, weil Quack nicht offiziell signiert ist.</li>
+      <li>Gib ein, bei welchen Tasten die Ente quaken soll, z. B. <code>q space</code>.</li>
+      <li>Wähle aus, ob du eine Desktop-Verknüpfung willst und ob Quack mit Windows automatisch starten soll.</li>
+      <li>Fertig. Quack läuft jetzt im Hintergrund.</li>
+    </ol>
+    <p class="klein">Admin-Rechte brauchst du nicht. Quack wird nach <code>%LOCALAPPDATA%\Programs\Quack</code> installiert. Bei einem Update bleiben deine Einstellungen erhalten.</p>
+    <div class="hinweis">
+      <strong>Setup wird komplett blockiert?</strong>
+      Kommt die Meldung „Eine Anwendungssteuerungsrichtlinie hat diese Datei blockiert“, ist die <em>Intelligente App-Steuerung</em> von Windows an. Ausschalten kannst du sie unter <strong>Windows-Sicherheit → App- &amp; Browsersteuerung → Intelligente App-Steuerung → Aus</strong>.
+    </div>
+  </section>
+
+  <section id="benutzen">
+    <h2><span class="nr">2</span> Benutzen</h2>
+    <p>Im Startmenü findest du unter <strong>Quack</strong> diese Einträge:</p>
+    <table>
+      <tr><th>Eintrag</th><th>Was passiert</th></tr>
+      <tr><td><strong>Quack starten</strong></td><td>Startet Quack unsichtbar im Hintergrund.</td></tr>
+      <tr><td><strong>Quack einstellen</strong></td><td>Öffnet das Menü, in dem du Tasten und Autostart änderst.</td></tr>
+      <tr><td><strong>Quack beenden</strong></td><td>Stoppt Quack.</td></tr>
+      <tr><td><strong>Quack Anleitung</strong></td><td>Öffnet diese Seite.</td></tr>
+      <tr><td><strong>Quack deinstallieren</strong></td><td>Entfernt Quack wieder.</td></tr>
+    </table>
+    <p class="klein">Quack kann nur einmal gleichzeitig laufen. Startest du es doppelt, passiert nichts, und es quakt nie zweimal auf einmal.</p>
+  </section>
+
+  <section id="einstellungen">
+    <h2><span class="nr">3</span> Einstellungen</h2>
+    <p><strong>Quack einstellen</strong> im Startmenü öffnet ein Menü, genauso wie die <code>Quack Einstellungen.exe</code> im Installationsordner. Dort tippst du die Nummer ein und drückst <kbd>Enter</kbd>.</p>
+    <div class="menue">
+      <div class="gruppe"><b>1</b><span>Tasten für Sound 1 aufnehmen<small>Drück einfach alle Tasten, bei denen die Ente quaken soll, und danach Enter. Das ist der einfachste Weg.</small></span></div>
+      <div class="gruppe"><b>2</b><span>Tasten für Sound 1 eintippen<small>Tastennamen mit Leerzeichen getrennt, z. B. <code>q space enter f1</code>. So kannst du auch Enter selbst als Quak-Taste nehmen.</small></span></div>
+      <div class="gruppe"><b>3</b><span>Sound 1 bei JEDER Taste<small>Außer bei den Tasten, die Sound 2 haben.</small></span></div>
+      <div><b>4</b><span>Tasten für Sound 2 aufnehmen<small>Funktioniert wie Punkt 1, nur für den zweiten Sound.</small></span></div>
+      <div><b>5</b><span>Tasten für Sound 2 eintippen<small>Standard ist <code>backspace</code>. Wenn du nichts eingibst, gibt es keinen Sound 2.</small></span></div>
+      <div><b>6</b><span>Autostart mit Windows an/aus<small>Bei AN startet Quack bei jeder Anmeldung von selbst.</small></span></div>
+      <div><b>7</b><span>Speichern und Quack starten</span></div>
+      <div><b>8</b><span>Speichern und schließen</span></div>
+      <div><b>0</b><span>Abbrechen, ohne zu speichern</span></div>
+    </div>
+    <p>Jede Taste hat höchstens einen Sound. Gibst du einer Taste Sound 2, verliert sie Sound 1 automatisch, und umgekehrt genauso.</p>
+    <p>Änderungen gelten <strong>sofort</strong>: Ein laufendes Quack übernimmt die neuen Tasten nach etwa einer Sekunde, ohne Neustart.</p>
+    <p class="klein">Die Einstellungen werden in <code>%APPDATA%\Quack\tasten.txt</code> gespeichert.</p>
+  </section>
+
+  <section id="tasten">
+    <h2><span class="nr">4</span> Tastennamen</h2>
+    <p>Diese Namen brauchst du für Punkt 2 und 5 im Menü. Groß- und Kleinschreibung ist egal.</p>
+    <table>
+      <tr><th>Taste</th><th>Name</th></tr>
+      <tr><td>Buchstaben</td><td><code>a</code> <code>b</code> <code>c</code> … <code>z</code></td></tr>
+      <tr><td>Ziffern</td><td><code>0</code> <code>1</code> … <code>9</code></td></tr>
+      <tr><td><kbd>Leertaste</kbd></td><td><code>space</code></td></tr>
+      <tr><td><kbd>Enter</kbd></td><td><code>enter</code></td></tr>
+      <tr><td><kbd>Esc</kbd></td><td><code>esc</code></td></tr>
+      <tr><td><kbd>Tab</kbd></td><td><code>tab</code></td></tr>
+      <tr><td><kbd>⌫ Rücktaste</kbd></td><td><code>backspace</code></td></tr>
+      <tr><td><kbd>Entf</kbd></td><td><code>delete</code></td></tr>
+      <tr><td><kbd>⇪ Feststelltaste</kbd></td><td><code>capslock</code></td></tr>
+      <tr><td><kbd>⇧ Shift</kbd></td><td><code>leftshift</code> <code>rightshift</code></td></tr>
+      <tr><td><kbd>Strg</kbd></td><td><code>leftctrl</code> <code>rightctrl</code></td></tr>
+      <tr><td><kbd>Alt</kbd> / <kbd>AltGr</kbd></td><td><code>leftalt</code> <code>rightalt</code></td></tr>
+      <tr><td><kbd>⊞ Windows</kbd></td><td><code>leftmeta</code></td></tr>
+      <tr><td>Pfeiltasten</td><td><code>up</code> <code>down</code> <code>left</code> <code>right</code></td></tr>
+      <tr><td>F-Tasten</td><td><code>f1</code> <code>f2</code> … <code>f12</code></td></tr>
+    </table>
+  </section>
+
+  <section id="sounds">
+    <h2><span class="nr">5</span> Eigene Sounds</h2>
+    <div class="sounds">
+      <div class="sound">
+        <div class="titel">🦆 Sound 1</div>
+        <div class="wo">Ist eine Ente. Ersetzen kannst du sie durch eine Datei namens <code>quack.wav</code> oder <code>quack.mp3</code>.</div>
+      </div>
+      <div class="sound">
+        <div class="titel">🔊 Sound 2</div>
+        <div class="wo">Kommt standardmäßig bei <kbd>⌫</kbd>. Ersetzen kannst du ihn durch eine Datei namens <code>quack2.wav</code> oder <code>quack2.mp3</code>.</div>
+      </div>
+    </div>
+    <ol>
+      <li>Quack beenden.</li>
+      <li>Deine Sounddatei wie oben umbenennen.</li>
+      <li>In den Installationsordner kopieren und die alte Datei ersetzen:
+        <div class="befehl">%LOCALAPPDATA%\Programs\Quack<button onclick="kopieren(this)">Kopieren</button></div>
+        <span class="klein">Den Pfad fügst du einfach oben in die Adresszeile vom Explorer ein.</span></li>
+      <li>Quack wieder starten.</li>
+    </ol>
+    <div class="hinweis"><strong>Tipp</strong>Hat der Sound Stille am Anfang, kommt er verzögert nach dem Tastendruck. Schneid die Stille also am besten vorher weg.</div>
+  </section>
+
+  <section id="probleme">
+    <h2><span class="nr">6</span> Probleme?</h2>
+    <div class="problem">
+      <h3>Kein Ton</h3>
+      <ul>
+        <li>Prüf, ob Quack läuft: Mit <kbd>Strg</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> öffnest du den Task-Manager, dort sollte <code>quack.exe</code> stehen.</li>
+        <li>Prüf, ob das richtige Ausgabegerät (Lautsprecher oder Headset) in Windows als Standard eingestellt ist. Quack spielt immer über das Standardgerät.</li>
+      </ul>
+    </div>
+    <div class="problem">
+      <h3>In einem Spiel quakt es nicht</h3>
+      <p>Das Spiel läuft wahrscheinlich als Administrator. Dann muss Quack auch als Administrator laufen: Rechtsklick auf <strong>Quack starten</strong> und dann <strong>Als Administrator ausführen</strong>.</p>
+    </div>
+    <div class="problem">
+      <h3>Quack lässt sich nicht beenden</h3>
+      <p>Nimm <strong>Quack beenden</strong> im Startmenü, oder such im Task-Manager <code>quack.exe</code> und klick auf <strong>Task beenden</strong>.</p>
+    </div>
+    <div class="problem">
+      <h3>Quack startet nach dem Beenden wieder</h3>
+      <p>Dann ist der Autostart an. Ausschalten kannst du ihn unter <strong>Quack einstellen</strong> mit Punkt <strong>6</strong>.</p>
+    </div>
+  </section>
+
+  <section id="deinstallieren">
+    <h2><span class="nr">7</span> Deinstallieren</h2>
+    <p>Klick im Startmenü unter Quack auf <strong>Quack deinstallieren</strong>. Oder geh in die <strong>Einstellungen → Apps → Installierte Apps → Quack</strong>.</p>
+    <p class="klein">Dabei werden auch Autostart und Einstellungen entfernt.</p>
+  </section>
+
+  <section id="profis">
+    <h2><span class="nr">8</span> Für Profis: Kommandozeile</h2>
+    <table>
+      <tr><th>Befehl</th><th>Was passiert</th></tr>
+      <tr><td><code>quack.exe</code></td><td>Startet mit den gespeicherten Tasten.</td></tr>
+      <tr><td><code>quack.exe --einstellen</code></td><td>Öffnet das Einstellungsmenü.</td></tr>
+      <tr><td><code>quack.exe --hintergrund</code></td><td>Läuft unsichtbar, so wird Quack auch beim Autostart gestartet.</td></tr>
+      <tr><td><code>quack.exe q space</code></td><td>Quakt bei Q und Leertaste und ignoriert die gespeicherten Einstellungen.</td></tr>
+      <tr><td><code>quack.exe --all</code></td><td>Quakt bei jeder Taste.</td></tr>
+      <tr><td><code>quack.exe --learn</code></td><td>Zeigt die Namen der Tasten, die du drückst.</td></tr>
+      <tr><td><code>quack.exe --sound datei.mp3</code></td><td>Nimmt diese Datei als Sound 1.</td></tr>
+      <tr><td><code>quack.exe --sound2 datei.mp3</code></td><td>Nimmt diese Datei als Sound 2.</td></tr>
+    </table>
+    <h3>Selbst bauen (Rust nötig)</h3>
+    <div class="befehl">cargo build --release<button onclick="kopieren(this)">Kopieren</button></div>
+    <p class="klein">Die <code>quack.wav</code> im Projektordner wird dabei direkt in die exe eingebaut. Eine <code>quack2.wav</code> im <code>installer</code>-Ordner kommt mit ins Setup.</p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="ente" aria-hidden="true">🦆</div>
+  Viel Spaß beim Quaken! – kein_internet
+</footer>
+
+<script>
+  function kopieren(btn) {
+    var text = btn.parentNode.firstChild.textContent.trim();
+    var fertig = function () { btn.textContent = "Kopiert!"; setTimeout(function () { btn.textContent = "Kopieren"; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(fertig, function () { altKopieren(text); fertig(); });
+    } else { altKopieren(text); fertig(); }
+  }
+  function altKopieren(text) {
+    var t = document.createElement("textarea");
+    t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(t);
+  }
+</script>
+</body>
+</html>
