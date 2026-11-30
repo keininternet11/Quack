@@ -7,7 +7,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !define APPNAME "Quack"
-!define VERSION "1.0.0"
+!define VERSION "2.0.0"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -17,6 +17,8 @@ InstallDir "$LOCALAPPDATA\Programs\${APPNAME}"
 InstallDirRegKey HKCU "Software\${APPNAME}" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+Icon "quack.ico"
+UninstallIcon "quack.ico"
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
@@ -28,10 +30,12 @@ Var TastenFeld
 Var Tasten
 
 !define MUI_ABORTWARNING
+!define MUI_ICON "quack.ico"
+!define MUI_UNICON "quack.ico"
 !define MUI_WELCOMEPAGE_TITLE "Quack installieren"
 !define MUI_WELCOMEPAGE_TEXT "Quack lässt deinen PC quaken, wenn du bestimmte Tasten drückst.$\r$\n$\r$\nKlick auf Weiter, um loszulegen."
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Quack jetzt starten"
+!define MUI_FINISHPAGE_RUN_TEXT "Quack jetzt starten und öffnen"
 !define MUI_FINISHPAGE_RUN_FUNCTION StarteQuack
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\Anleitung.html"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Anleitung anzeigen"
@@ -58,7 +62,7 @@ Function TastenSeite
   !insertmacro MUI_HEADER_TEXT "Tasten auswählen" "Bei welchen Tasten soll dein PC quaken?"
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateLabel} 0 0 100% 36u "Gib die Tasten mit Leerzeichen getrennt ein, z. B. $\"q space enter$\".$\r$\nSondertasten: space, enter, esc, tab, leftshift, leftctrl, up, down, left, right …$\r$\nMit $\"--all$\" quakt es bei jeder Taste. Später änderst du das (und die Tasten für Sound 2) unter Startmenü > Quack einstellen."
+  ${NSD_CreateLabel} 0 0 100% 36u "Gib die Tasten mit Leerzeichen getrennt ein, z. B. $\"q space enter$\".$\r$\nSondertasten: space, enter, esc, tab, leftshift, leftctrl, up, down, left, right …$\r$\nMit $\"--all$\" quakt es bei jeder Taste. Später änderst du alles bequem im Quack-Fenster."
   Pop $0
   ${NSD_CreateText} 0 44u 100% 13u "$Tasten"
   Pop $TastenFeld
@@ -82,6 +86,8 @@ FunctionEnd
 Function StarteQuack
   SetOutPath "$INSTDIR"
   Exec '"$INSTDIR\quack.exe" --hintergrund'
+  Sleep 400
+  Exec '"$INSTDIR\quack.exe"'
 FunctionEnd
 
 ; ---------- Komponenten ----------
@@ -101,6 +107,7 @@ Section "Quack (Programm + Entensound)" SecMain
   File "LIESMICH.txt"
   File "Anleitung.html"
   File "Quack Einstellungen.exe"
+  File "quack.ico"
 
   WriteRegStr HKCU "Software\${APPNAME}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\${APPNAME}" "Tasten" "$Tasten"
@@ -114,16 +121,17 @@ Section "Quack (Programm + Entensound)" SecMain
     FileClose $0
   schon_eingestellt:
 
-  ; Reste der alten Version aufräumen
-  Delete "$SMPROGRAMS\${APPNAME}\Quack.lnk"
-  Delete "$DESKTOP\Quack.lnk"
+  ; Reste älterer Versionen aufräumen
+  Delete "$SMPROGRAMS\${APPNAME}\Quack starten.lnk"
+  Delete "$SMPROGRAMS\${APPNAME}\Quack einstellen.lnk"
+  Delete "$DESKTOP\Quack starten.lnk"
+  Delete "$DESKTOP\Quack einstellen.lnk"
   Delete "$SMSTARTUP\Quack.lnk"
 
   ; Startmenü
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
-  CreateShortCut "$SMPROGRAMS\${APPNAME}\Quack starten.lnk" "$INSTDIR\quack.exe" "--hintergrund" "$INSTDIR\quack.exe" 0
-  CreateShortCut "$SMPROGRAMS\${APPNAME}\Quack einstellen.lnk" "$INSTDIR\Quack Einstellungen.exe"
-  CreateShortCut "$SMPROGRAMS\${APPNAME}\Quack beenden.lnk" "$SYSDIR\taskkill.exe" "/IM quack.exe /F" "$SYSDIR\shell32.dll" 27 SW_SHOWMINIMIZED
+  CreateShortCut "$SMPROGRAMS\${APPNAME}\Quack.lnk" "$INSTDIR\quack.exe" "" "$INSTDIR\quack.ico" 0
+  CreateShortCut "$SMPROGRAMS\${APPNAME}\Quack beenden.lnk" "$INSTDIR\quack.exe" "--stoppen" "$SYSDIR\shell32.dll" 27
   CreateShortCut "$SMPROGRAMS\${APPNAME}\Quack Anleitung.lnk" "$INSTDIR\Anleitung.html"
   CreateShortCut "$SMPROGRAMS\${APPNAME}\Quack deinstallieren.lnk" "$INSTDIR\Deinstallieren.exe"
 
@@ -132,7 +140,7 @@ Section "Quack (Programm + Entensound)" SecMain
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTKEY}" "Publisher" "kein_internet"
-  WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\quack.exe"
+  WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\quack.ico"
   WriteRegStr HKCU "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTKEY}" "UninstallString" '"$INSTDIR\Deinstallieren.exe"'
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoModify" 1
@@ -141,8 +149,7 @@ SectionEnd
 
 Section "Verknüpfung auf dem Desktop" SecDesktop
   SetOutPath "$INSTDIR"
-  CreateShortCut "$DESKTOP\Quack starten.lnk" "$INSTDIR\quack.exe" "--hintergrund" "$INSTDIR\quack.exe" 0
-  CreateShortCut "$DESKTOP\Quack einstellen.lnk" "$INSTDIR\Quack Einstellungen.exe"
+  CreateShortCut "$DESKTOP\Quack.lnk" "$INSTDIR\quack.exe" "" "$INSTDIR\quack.ico" 0
 SectionEnd
 
 Section "Mit Windows automatisch starten" SecAutostart
@@ -152,8 +159,8 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "Das Quack-Programm und der Entensound."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Legt $\"Quack starten$\" und $\"Quack einstellen$\" auf den Desktop."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "Quack startet bei jeder Windows-Anmeldung unsichtbar im Hintergrund. Kannst du später in den Einstellungen ändern."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Legt eine Quack-Verknüpfung mit Enten-Icon auf den Desktop."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "Quack startet bei jeder Windows-Anmeldung unsichtbar im Hintergrund. Kannst du später im Quack-Fenster ändern."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ---------- Deinstallieren ----------
@@ -167,13 +174,19 @@ Section "Uninstall"
   Delete "$INSTDIR\LIESMICH.txt"
   Delete "$INSTDIR\Anleitung.html"
   Delete "$INSTDIR\Quack Einstellungen.exe"
+  Delete "$INSTDIR\quack.ico"
   Delete "$INSTDIR\Deinstallieren.exe"
   RMDir "$INSTDIR"
+  Delete "$DESKTOP\Quack.lnk"
   Delete "$DESKTOP\Quack starten.lnk"
   Delete "$DESKTOP\Quack einstellen.lnk"
   DeleteRegValue HKCU "${RUNKEY}" "Quack"
   SetShellVarContext current
   Delete "$APPDATA\Quack\tasten.txt"
+  Delete "$APPDATA\Quack\sound1.wav"
+  Delete "$APPDATA\Quack\sound1.mp3"
+  Delete "$APPDATA\Quack\sound2.wav"
+  Delete "$APPDATA\Quack\sound2.mp3"
   RMDir "$APPDATA\Quack"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
   DeleteRegKey HKCU "${UNINSTKEY}"

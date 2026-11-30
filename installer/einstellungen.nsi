@@ -5,11 +5,12 @@ OutFile "Quack Einstellungen.exe"
 RequestExecutionLevel user
 SilentInstall silent
 SetCompressor /SOLID lzma
+Icon "quack.ico"
 
-VIProductVersion "1.0.0.0"
+VIProductVersion "2.0.0.0"
 VIAddVersionKey "ProductName" "Quack Einstellungen"
 VIAddVersionKey "FileDescription" "Quack Einstellungen"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "2.0.0"
 VIAddVersionKey "LegalCopyright" "kein_internet"
 
 Section
@@ -17,5 +18,5 @@ Section
     MessageBox MB_ICONEXCLAMATION "quack.exe wurde nicht gefunden.$\r$\nDiese Datei muss im selben Ordner wie quack.exe liegen."
     Quit
   SetOutPath "$EXEDIR"
-  Exec '"$EXEDIR\quack.exe" --einstellen'
+  Exec '"$EXEDIR\quack.exe"'
 SectionEnd

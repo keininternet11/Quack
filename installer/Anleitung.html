@@ -167,10 +167,9 @@
 <nav>
   <div class="innen">
     <a href="#installieren">Installieren</a>
-    <a href="#benutzen">Benutzen</a>
-    <a href="#einstellungen">Einstellungen</a>
-    <a href="#tasten">Tastennamen</a>
-    <a href="#sounds">Sounds</a>
+    <a href="#fenster">Quack-Fenster</a>
+    <a href="#startmenue">Startmenü</a>
+    <a href="#sounds">Eigene Sounds</a>
     <a href="#probleme">Probleme</a>
     <a href="#deinstallieren">Deinstallieren</a>
     <a href="#profis">Für Profis</a>
@@ -180,7 +179,7 @@
 <main>
 
   <section>
-    <p>Quack läuft unsichtbar im Hintergrund und funktioniert in jedem Programm, egal ob Browser, Discord oder Spiel. Es gibt zwei Sounds: <strong>Sound 1</strong> ist eine Ente, <strong>Sound 2</strong> kommt standardmäßig bei der <kbd>⌫ Rücktaste</kbd>.</p>
+    <p>Quack läuft unsichtbar im Hintergrund und funktioniert in jedem Programm, egal ob Browser, Discord oder Spiel. Es gibt zwei Sounds: <strong>Sound 1</strong> ist eine Ente, <strong>Sound 2</strong> kommt standardmäßig bei der <kbd>⌫ Rücktaste</kbd>. Alles stellst du im <strong>Quack-Fenster</strong> ein.</p>
   </section>
 
   <section id="installieren">
@@ -188,141 +187,94 @@
     <ol>
       <li><strong>QuackSetup.exe</strong> starten.</li>
       <li>Kommt eine blaue Warnung („Der Computer wurde durch Windows geschützt“), klickst du auf <strong>Weitere Informationen</strong> und dann auf <strong>Trotzdem ausführen</strong>. Die Warnung kommt, weil Quack nicht offiziell signiert ist.</li>
-      <li>Gib ein, bei welchen Tasten die Ente quaken soll, z. B. <code>q space</code>.</li>
+      <li>Gib ein, bei welchen Tasten die Ente quaken soll, z. B. <code>q space</code>. Das kannst du später jederzeit im Quack-Fenster ändern.</li>
       <li>Wähle aus, ob du eine Desktop-Verknüpfung willst und ob Quack mit Windows automatisch starten soll.</li>
-      <li>Fertig. Quack läuft jetzt im Hintergrund.</li>
+      <li>Fertig. Quack startet, und das Quack-Fenster geht auf.</li>
     </ol>
-    <p class="klein">Admin-Rechte brauchst du nicht. Quack wird nach <code>%LOCALAPPDATA%\Programs\Quack</code> installiert. Bei einem Update bleiben deine Einstellungen erhalten.</p>
+    <p class="klein">Admin-Rechte brauchst du nicht. Quack wird nach <code>%LOCALAPPDATA%\Programs\Quack</code> installiert. Bei einem Update installierst du einfach über die alte Version drüber, deine Einstellungen bleiben erhalten.</p>
     <div class="hinweis">
       <strong>Setup wird komplett blockiert?</strong>
       Kommt die Meldung „Eine Anwendungssteuerungsrichtlinie hat diese Datei blockiert“, ist die <em>Intelligente App-Steuerung</em> von Windows an. Ausschalten kannst du sie unter <strong>Windows-Sicherheit → App- &amp; Browsersteuerung → Intelligente App-Steuerung → Aus</strong>.
     </div>
   </section>
 
-  <section id="benutzen">
-    <h2><span class="nr">2</span> Benutzen</h2>
-    <p>Im Startmenü findest du unter <strong>Quack</strong> diese Einträge:</p>
+  <section id="fenster">
+    <h2><span class="nr">2</span> Das Quack-Fenster</h2>
+    <p>Du öffnest es über <strong>Startmenü → Quack</strong> oder das Enten-Symbol auf dem Desktop.</p>
+    <div class="menue">
+      <div class="gruppe"><b>▲</b><span>Oben<small>Zeigt, ob Quack gerade läuft. Mit <strong>Starten</strong> und <strong>Stoppen</strong> schaltest du es an und aus. Klick auf die Ente, dann quakt sie.</small></span></div>
+      <div class="gruppe"><b>1</b><span>Sound 1<small>Jede Taste wird als Kärtchen angezeigt, mit <strong>×</strong> entfernst du sie. Bei <strong>+ Tasten aufnehmen</strong> drückst du einfach die gewünschten Tasten auf der Tastatur, sie erscheinen sofort. Danach klickst du auf <strong>Fertig</strong>. Mit <strong>Bei allen anderen Tasten quaken</strong> kommt Sound 1 bei jeder Taste, die nicht Sound 2 hat.</small></span></div>
+      <div class="gruppe"><b>2</b><span>Sound 2<small>Funktioniert genauso. Standard ist die Rücktaste.</small></span></div>
+      <div><b>▶</b><span>Sounds<small><strong>Anhören</strong> spielt den Sound ab. Mit <strong>Eigenen Sound wählen …</strong> suchst du eine WAV- oder MP3-Datei aus, und <strong>Standard-Sound</strong> holt das Original zurück.</small></span></div>
+      <div><b>⚙</b><span>Allgemein<small>Die <strong>Lautstärke</strong> regelst du von 0 bis 100 %. Ist <strong>Mit Windows starten</strong> an, startet Quack bei jeder Anmeldung unsichtbar.</small></span></div>
+    </div>
+    <p>Alles wird <strong>automatisch gespeichert</strong>, und ein laufendes Quack übernimmt Änderungen sofort. Jede Taste hat höchstens einen Sound: Gibst du einer Taste Sound 2, verliert sie Sound 1 automatisch, und umgekehrt genauso.</p>
+    <p class="klein">Das Fenster kannst du einfach schließen. Quack läuft im Hintergrund weiter, bis du auf „Stoppen“ klickst.</p>
+  </section>
+
+  <section id="startmenue">
+    <h2><span class="nr">3</span> Startmenü</h2>
     <table>
       <tr><th>Eintrag</th><th>Was passiert</th></tr>
-      <tr><td><strong>Quack starten</strong></td><td>Startet Quack unsichtbar im Hintergrund.</td></tr>
-      <tr><td><strong>Quack einstellen</strong></td><td>Öffnet das Menü, in dem du Tasten und Autostart änderst.</td></tr>
+      <tr><td><strong>Quack</strong></td><td>Öffnet das Quack-Fenster.</td></tr>
       <tr><td><strong>Quack beenden</strong></td><td>Stoppt Quack.</td></tr>
       <tr><td><strong>Quack Anleitung</strong></td><td>Öffnet diese Seite.</td></tr>
       <tr><td><strong>Quack deinstallieren</strong></td><td>Entfernt Quack wieder.</td></tr>
     </table>
-    <p class="klein">Quack kann nur einmal gleichzeitig laufen. Startest du es doppelt, passiert nichts, und es quakt nie zweimal auf einmal.</p>
-  </section>
-
-  <section id="einstellungen">
-    <h2><span class="nr">3</span> Einstellungen</h2>
-    <p><strong>Quack einstellen</strong> im Startmenü öffnet ein Menü, genauso wie die <code>Quack Einstellungen.exe</code> im Installationsordner. Dort tippst du die Nummer ein und drückst <kbd>Enter</kbd>.</p>
-    <div class="menue">
-      <div class="gruppe"><b>1</b><span>Tasten für Sound 1 aufnehmen<small>Drück einfach alle Tasten, bei denen die Ente quaken soll, und danach Enter. Das ist der einfachste Weg.</small></span></div>
-      <div class="gruppe"><b>2</b><span>Tasten für Sound 1 eintippen<small>Tastennamen mit Leerzeichen getrennt, z. B. <code>q space enter f1</code>. So kannst du auch Enter selbst als Quak-Taste nehmen.</small></span></div>
-      <div class="gruppe"><b>3</b><span>Sound 1 bei JEDER Taste<small>Außer bei den Tasten, die Sound 2 haben.</small></span></div>
-      <div><b>4</b><span>Tasten für Sound 2 aufnehmen<small>Funktioniert wie Punkt 1, nur für den zweiten Sound.</small></span></div>
-      <div><b>5</b><span>Tasten für Sound 2 eintippen<small>Standard ist <code>backspace</code>. Wenn du nichts eingibst, gibt es keinen Sound 2.</small></span></div>
-      <div><b>6</b><span>Autostart mit Windows an/aus<small>Bei AN startet Quack bei jeder Anmeldung von selbst.</small></span></div>
-      <div><b>7</b><span>Speichern und Quack starten</span></div>
-      <div><b>8</b><span>Speichern und schließen</span></div>
-      <div><b>0</b><span>Abbrechen, ohne zu speichern</span></div>
-    </div>
-    <p>Jede Taste hat höchstens einen Sound. Gibst du einer Taste Sound 2, verliert sie Sound 1 automatisch, und umgekehrt genauso.</p>
-    <p>Änderungen gelten <strong>sofort</strong>: Ein laufendes Quack übernimmt die neuen Tasten nach etwa einer Sekunde, ohne Neustart.</p>
-    <p class="klein">Die Einstellungen werden in <code>%APPDATA%\Quack\tasten.txt</code> gespeichert.</p>
-  </section>
-
-  <section id="tasten">
-    <h2><span class="nr">4</span> Tastennamen</h2>
-    <p>Diese Namen brauchst du für Punkt 2 und 5 im Menü. Groß- und Kleinschreibung ist egal.</p>
-    <table>
-      <tr><th>Taste</th><th>Name</th></tr>
-      <tr><td>Buchstaben</td><td><code>a</code> <code>b</code> <code>c</code> … <code>z</code></td></tr>
-      <tr><td>Ziffern</td><td><code>0</code> <code>1</code> … <code>9</code></td></tr>
-      <tr><td><kbd>Leertaste</kbd></td><td><code>space</code></td></tr>
-      <tr><td><kbd>Enter</kbd></td><td><code>enter</code></td></tr>
-      <tr><td><kbd>Esc</kbd></td><td><code>esc</code></td></tr>
-      <tr><td><kbd>Tab</kbd></td><td><code>tab</code></td></tr>
-      <tr><td><kbd>⌫ Rücktaste</kbd></td><td><code>backspace</code></td></tr>
-      <tr><td><kbd>Entf</kbd></td><td><code>delete</code></td></tr>
-      <tr><td><kbd>⇪ Feststelltaste</kbd></td><td><code>capslock</code></td></tr>
-      <tr><td><kbd>⇧ Shift</kbd></td><td><code>leftshift</code> <code>rightshift</code></td></tr>
-      <tr><td><kbd>Strg</kbd></td><td><code>leftctrl</code> <code>rightctrl</code></td></tr>
-      <tr><td><kbd>Alt</kbd> / <kbd>AltGr</kbd></td><td><code>leftalt</code> <code>rightalt</code></td></tr>
-      <tr><td><kbd>⊞ Windows</kbd></td><td><code>leftmeta</code></td></tr>
-      <tr><td>Pfeiltasten</td><td><code>up</code> <code>down</code> <code>left</code> <code>right</code></td></tr>
-      <tr><td>F-Tasten</td><td><code>f1</code> <code>f2</code> … <code>f12</code></td></tr>
-    </table>
   </section>
 
   <section id="sounds">
-    <h2><span class="nr">5</span> Eigene Sounds</h2>
-    <div class="sounds">
-      <div class="sound">
-        <div class="titel">🦆 Sound 1</div>
-        <div class="wo">Ist eine Ente. Ersetzen kannst du sie durch eine Datei namens <code>quack.wav</code> oder <code>quack.mp3</code>.</div>
-      </div>
-      <div class="sound">
-        <div class="titel">🔊 Sound 2</div>
-        <div class="wo">Kommt standardmäßig bei <kbd>⌫</kbd>. Ersetzen kannst du ihn durch eine Datei namens <code>quack2.wav</code> oder <code>quack2.mp3</code>.</div>
-      </div>
-    </div>
-    <ol>
-      <li>Quack beenden.</li>
-      <li>Deine Sounddatei wie oben umbenennen.</li>
-      <li>In den Installationsordner kopieren und die alte Datei ersetzen:
-        <div class="befehl">%LOCALAPPDATA%\Programs\Quack<button onclick="kopieren(this)">Kopieren</button></div>
-        <span class="klein">Den Pfad fügst du einfach oben in die Adresszeile vom Explorer ein.</span></li>
-      <li>Quack wieder starten.</li>
-    </ol>
+    <h2><span class="nr">4</span> Eigene Sounds</h2>
+    <p>Am einfachsten klickst du im Quack-Fenster bei Sound 1 oder Sound 2 auf <strong>Eigenen Sound wählen …</strong>. Quack speichert sich eine Kopie, die Originaldatei kannst du danach also verschieben oder löschen.</p>
     <div class="hinweis"><strong>Tipp</strong>Hat der Sound Stille am Anfang, kommt er verzögert nach dem Tastendruck. Schneid die Stille also am besten vorher weg.</div>
   </section>
 
   <section id="probleme">
-    <h2><span class="nr">6</span> Probleme?</h2>
+    <h2><span class="nr">5</span> Probleme?</h2>
     <div class="problem">
       <h3>Kein Ton</h3>
       <ul>
-        <li>Prüf, ob Quack läuft: Mit <kbd>Strg</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> öffnest du den Task-Manager, dort sollte <code>quack.exe</code> stehen.</li>
+        <li>Prüf, ob oben im Quack-Fenster <strong>„Quack läuft“</strong> steht. Sonst klickst du auf <strong>Starten</strong>.</li>
         <li>Prüf, ob das richtige Ausgabegerät (Lautsprecher oder Headset) in Windows als Standard eingestellt ist. Quack spielt immer über das Standardgerät.</li>
+        <li>Prüf, ob die Lautstärke im Quack-Fenster über 0 % steht.</li>
       </ul>
     </div>
     <div class="problem">
       <h3>In einem Spiel quakt es nicht</h3>
-      <p>Das Spiel läuft wahrscheinlich als Administrator. Dann muss Quack auch als Administrator laufen: Rechtsklick auf <strong>Quack starten</strong> und dann <strong>Als Administrator ausführen</strong>.</p>
+      <p>Das Spiel läuft wahrscheinlich als Administrator. Dann muss Quack auch als Administrator laufen: Rechtsklick auf <strong>Quack</strong>, dann <strong>Als Administrator ausführen</strong> und im Fenster auf <strong>Starten</strong> klicken.</p>
     </div>
     <div class="problem">
-      <h3>Quack lässt sich nicht beenden</h3>
-      <p>Nimm <strong>Quack beenden</strong> im Startmenü, oder such im Task-Manager <code>quack.exe</code> und klick auf <strong>Task beenden</strong>.</p>
+      <h3>Das Quack-Fenster geht nicht auf</h3>
+      <p>Das Fenster braucht einen aktuellen Grafiktreiber. Quack selbst funktioniert trotzdem und läuft mit Autostart auch ohne Fenster.</p>
     </div>
     <div class="problem">
       <h3>Quack startet nach dem Beenden wieder</h3>
-      <p>Dann ist der Autostart an. Ausschalten kannst du ihn unter <strong>Quack einstellen</strong> mit Punkt <strong>6</strong>.</p>
+      <p>Dann ist der Autostart an. Im Quack-Fenster entfernst du den Haken bei <strong>Mit Windows starten</strong>.</p>
     </div>
   </section>
 
   <section id="deinstallieren">
-    <h2><span class="nr">7</span> Deinstallieren</h2>
+    <h2><span class="nr">6</span> Deinstallieren</h2>
     <p>Klick im Startmenü unter Quack auf <strong>Quack deinstallieren</strong>. Oder geh in die <strong>Einstellungen → Apps → Installierte Apps → Quack</strong>.</p>
-    <p class="klein">Dabei werden auch Autostart und Einstellungen entfernt.</p>
+    <p class="klein">Dabei werden auch Autostart, Einstellungen und eigene Sounds entfernt.</p>
   </section>
 
   <section id="profis">
-    <h2><span class="nr">8</span> Für Profis: Kommandozeile</h2>
+    <h2><span class="nr">7</span> Für Profis: Kommandozeile</h2>
     <table>
       <tr><th>Befehl</th><th>Was passiert</th></tr>
-      <tr><td><code>quack.exe</code></td><td>Startet mit den gespeicherten Tasten.</td></tr>
-      <tr><td><code>quack.exe --einstellen</code></td><td>Öffnet das Einstellungsmenü.</td></tr>
-      <tr><td><code>quack.exe --hintergrund</code></td><td>Läuft unsichtbar, so wird Quack auch beim Autostart gestartet.</td></tr>
+      <tr><td><code>quack.exe</code></td><td>Öffnet das Quack-Fenster.</td></tr>
+      <tr><td><code>quack.exe --hintergrund</code></td><td>Startet Quack unsichtbar.</td></tr>
+      <tr><td><code>quack.exe --stoppen</code></td><td>Beendet ein laufendes Quack.</td></tr>
       <tr><td><code>quack.exe q space</code></td><td>Quakt bei Q und Leertaste und ignoriert die gespeicherten Einstellungen.</td></tr>
       <tr><td><code>quack.exe --all</code></td><td>Quakt bei jeder Taste.</td></tr>
       <tr><td><code>quack.exe --learn</code></td><td>Zeigt die Namen der Tasten, die du drückst.</td></tr>
       <tr><td><code>quack.exe --sound datei.mp3</code></td><td>Nimmt diese Datei als Sound 1.</td></tr>
       <tr><td><code>quack.exe --sound2 datei.mp3</code></td><td>Nimmt diese Datei als Sound 2.</td></tr>
     </table>
+    <p class="klein">Die Einstellungen liegen in <code>%APPDATA%\Quack</code>. Den Quellcode findest du auf <a href="https://github.com/keininternet11/Quack">github.com/keininternet11/Quack</a>.</p>
     <h3>Selbst bauen (Rust nötig)</h3>
     <div class="befehl">cargo build --release<button onclick="kopieren(this)">Kopieren</button></div>
-    <p class="klein">Die <code>quack.wav</code> im Projektordner wird dabei direkt in die exe eingebaut. Eine <code>quack2.wav</code> im <code>installer</code>-Ordner kommt mit ins Setup.</p>
   </section>
 
 </main>

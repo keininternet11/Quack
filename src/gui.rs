@@ -1,0 +1,587 @@
+//! Das Quack-Fenster: alles einstellen, ohne Konsole.
+
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, pos2, vec2, Color32, RichText, Rounding, Sense, Stroke};
+use rodio::{OutputStream, OutputStreamHandle};
+
+use crate::einstellungen::{self, Einstellungen};
+use crate::klang::{self, Herkunft, Klang};
+use crate::system;
+use crate::tastatur::{self, anzeigename, normalisieren};
+
+// ---------- Farben ----------
+const HINTERGRUND: Color32 = Color32::from_rgb(0xEE, 0xF7, 0xFF);
+const HIMMEL: Color32 = Color32::from_rgb(0xCF, 0xEB, 0xFF);
+const KARTE: Color32 = Color32::WHITE;
+const LINIE: Color32 = Color32::from_rgb(0xD6, 0xE4, 0xF0);
+const TINTE: Color32 = Color32::from_rgb(0x10, 0x26, 0x3D);
+const GRAU: Color32 = Color32::from_rgb(0x5A, 0x6E, 0x83);
+const GELB: Color32 = Color32::from_rgb(0xFF, 0xC9, 0x28);
+const GELB_DUNKEL: Color32 = Color32::from_rgb(0xF2, 0xA9, 0x00);
+const GELB_HELL: Color32 = Color32::from_rgb(0xFF, 0xF1, 0xC2);
+const PINK: Color32 = Color32::from_rgb(0xFF, 0x5F, 0xA2);
+const PINK_HELL: Color32 = Color32::from_rgb(0xFF, 0xE0, 0xEE);
+const ORANGE: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x1F);
+const WASSER: Color32 = Color32::from_rgb(0x3A, 0xA6, 0xC9);
+const GRUEN: Color32 = Color32::from_rgb(0x1F, 0x9D, 0x55);
+const ROT: Color32 = Color32::from_rgb(0xC6, 0x28, 0x28);
+
+pub fn starten() {
+    let optionen = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Quack")
+            .with_inner_size([540.0, 760.0])
+            .with_min_inner_size([420.0, 480.0])
+            .with_icon(icon()),
+        ..Default::default()
+    };
+    let _ = eframe::run_native("Quack", optionen, Box::new(|cc| Ok(Box::new(App::neu(cc)))));
+}
+
+struct Meldung {
+    text: String,
+    fehler: bool,
+    seit: Instant,
+}
+
+struct App {
+    e: Einstellungen,
+    laeuft: bool,
+    status_pruefen_ab: Instant,
+    aufnahme: Option<u8>,
+    rx: Option<mpsc::Receiver<String>>,
+    audio: Option<(OutputStream, OutputStreamHandle)>,
+    sounds: [Option<(Klang, Herkunft)>; 2],
+    autostart: bool,
+    meldung: Option<Meldung>,
+    hops: Option<Instant>,
+}
+
+impl App {
+    fn neu(cc: &eframe::CreationContext) -> Self {
+        stil(&cc.egui_ctx);
+        let e = match einstellungen::laden() {
+            Some(e) => e,
+            None => {
+                let e = Einstellungen::standard();
+                let _ = einstellungen::speichern(&e);
+                e
+            }
+        };
+        App {
+            e,
+            laeuft: system::laeuft(),
+            status_pruefen_ab: Instant::now() + Duration::from_millis(800),
+            aufnahme: None,
+            rx: None,
+            audio: OutputStream::try_default().ok(),
+            sounds: [None, None],
+            autostart: system::AUTOSTART_MOEGLICH && system::autostart_ist_an(),
+            meldung: None,
+            hops: None,
+        }
+    }
+
+    fn melden(&mut self, text: impl Into<String>, fehler: bool) {
+        self.meldung = Some(Meldung { text: text.into(), fehler, seit: Instant::now() });
+    }
+
+    fn speichern(&mut self) {
+        if let Err(err) = einstellungen::speichern(&self.e) {
+            self.melden(format!("Speichern fehlgeschlagen: {err}"), true);
+        }
+    }
+
+    fn sound(&mut self, nr: u8) -> (Klang, Herkunft) {
+        let i = (nr - 1) as usize;
+        if self.sounds[i].is_none() {
+            self.sounds[i] = Some(Klang::laden(nr, None));
+        }
+        self.sounds[i].clone().unwrap()
+    }
+
+    fn anhoeren(&mut self, nr: u8) {
+        let (k, _) = self.sound(nr);
+        match &self.audio {
+            Some((_, handle)) => {
+                k.abspielen(handle, self.e.lautstaerke);
+                self.hops = Some(Instant::now());
+            }
+            None => self.melden("Kein Lautsprecher gefunden.", true),
+        }
+    }
+
+    fn aufnahme_starten(&mut self, nr: u8) {
+        if self.rx.is_none() {
+            let (tx, rx) = mpsc::channel();
+            if tastatur::starten(tx) {
+                self.rx = Some(rx);
+            } else {
+                self.melden("Die Tastatur lässt sich nicht lesen.", true);
+                return;
+            }
+        }
+        // alte Tastendrücke wegwerfen
+        if let Some(rx) = &self.rx {
+            while rx.try_recv().is_ok() {}
+        }
+        self.aufnahme = Some(nr);
+    }
+
+    fn eigenen_sound_waehlen(&mut self, nr: u8) {
+        let Some(datei) = rfd::FileDialog::new()
+            .set_title(format!("Eigenen Sound {nr} auswählen"))
+            .add_filter("Sounds (WAV, MP3)", klang::ENDUNGEN)
+            .pick_file()
+        else {
+            return;
+        };
+        match klang::eigene_datei_setzen(nr, &datei) {
+            Ok(()) => {
+                let name = datei.file_name().map(|n| n.to_string_lossy().into_owned());
+                if nr == 1 { self.e.name1 = name } else { self.e.name2 = name }
+                self.sounds[(nr - 1) as usize] = None;
+                self.speichern();
+                self.melden(format!("Sound {nr} geändert."), false);
+                self.anhoeren(nr);
+            }
+            Err(err) => self.melden(err, true),
+        }
+    }
+
+    fn standard_sound(&mut self, nr: u8) {
+        klang::eigene_datei_loeschen(nr);
+        if nr == 1 { self.e.name1 = None } else { self.e.name2 = None }
+        self.sounds[(nr - 1) as usize] = None;
+        self.speichern();
+        self.melden(format!("Sound {nr} ist wieder der Standard-Sound."), false);
+    }
+
+    // ================= Bereiche =================
+
+    fn kopf(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::none()
+            .fill(HIMMEL)
+            .rounding(Rounding::same(18.0))
+            .inner_margin(egui::Margin::same(16.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let hops = self
+                        .hops
+                        .map(|t| t.elapsed().as_secs_f32())
+                        .filter(|t| *t < 0.35)
+                        .map(|t| (t / 0.35 * std::f32::consts::PI).sin() * 12.0)
+                        .unwrap_or(0.0);
+                    let (rect, antwort) = ui.allocate_exact_size(vec2(84.0, 70.0), Sense::click());
+                    ente_malen(ui.painter(), rect, hops);
+                    if antwort.on_hover_text("Klick mich!").clicked() {
+                        self.anhoeren(1);
+                    }
+                    ui.vertical(|ui| {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new("Quack").size(30.0).strong().color(TINTE));
+                        ui.label(RichText::new("Dein PC quakt bei deinen Tasten.").color(GRAU));
+                    });
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let (punkt, text) = if self.laeuft {
+                        (GRUEN, "Quack läuft im Hintergrund")
+                    } else {
+                        (GRAU, "Quack ist aus")
+                    };
+                    let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                    ui.painter().circle_filled(r.center(), 6.0, punkt);
+                    ui.label(RichText::new(text).strong().color(TINTE));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if self.laeuft {
+                            if knopf(ui, "Stoppen", KARTE).clicked() {
+                                system::stoppen();
+                                self.laeuft = false;
+                                self.status_pruefen_ab = Instant::now() + Duration::from_millis(1200);
+                            }
+                        } else if knopf(ui, "Starten", GELB).clicked() {
+                            match system::im_hintergrund_starten() {
+                                Ok(()) => {
+                                    self.laeuft = true;
+                                    self.status_pruefen_ab = Instant::now() + Duration::from_millis(1500);
+                                }
+                                Err(err) => self.melden(format!("Konnte Quack nicht starten: {err}"), true),
+                            }
+                        }
+                    });
+                });
+            });
+        ui.add_space(14.0);
+    }
+
+    fn sound_karte(&mut self, ui: &mut egui::Ui, nr: u8) {
+        let (farbe, hell) = if nr == 1 { (GELB, GELB_HELL) } else { (PINK, PINK_HELL) };
+        let (_, herkunft) = self.sound(nr);
+        let quelle = match herkunft {
+            Herkunft::Eigener => format!(
+                "Eigener Sound: {}",
+                if nr == 1 { self.e.name1.clone() } else { self.e.name2.clone() }.unwrap_or_else(|| "Datei".into())
+            ),
+            Herkunft::NebenExe => "Standard-Sound".into(),
+            Herkunft::Eingebaut if nr == 1 => "Ente (Standard)".into(),
+            Herkunft::Eingebaut => "Synth-Quak (Standard)".into(),
+        };
+
+        karte(ui, |ui| {
+            // Titelzeile
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                ui.painter().rect_filled(r, Rounding::same(5.0), farbe);
+                ui.label(RichText::new(format!("Sound {nr}")).size(20.0).strong().color(TINTE));
+                ui.label(RichText::new(&quelle).color(GRAU));
+            });
+            ui.add_space(2.0);
+
+            // Tasten als Chips
+            ui.label(RichText::new("Quakt bei diesen Tasten:").color(GRAU).size(14.0));
+            let mut tasten: Vec<String> = if nr == 1 { &self.e.tasten } else { &self.e.tasten2 }.iter().cloned().collect();
+            tasten.sort();
+            let mut entfernen: Option<String> = None;
+            ui.horizontal_wrapped(|ui| {
+                if nr == 1 && self.e.alle {
+                    chip(ui, "Alle anderen Tasten", hell, false);
+                }
+                for t in &tasten {
+                    if chip(ui, &anzeigename(t), hell, true) {
+                        entfernen = Some(t.clone());
+                    }
+                }
+                if tasten.is_empty() && !(nr == 1 && self.e.alle) {
+                    ui.label(RichText::new("Noch keine Taste").italics().color(GRAU));
+                }
+            });
+            if let Some(t) = entfernen {
+                if nr == 1 { self.e.tasten.remove(&t) } else { self.e.tasten2.remove(&t) };
+                self.speichern();
+            }
+
+            // Aufnehmen
+            if self.aufnahme == Some(nr) {
+                egui::Frame::none()
+                    .fill(hell)
+                    .stroke(Stroke::new(2.0_f32, farbe))
+                    .rounding(Rounding::same(12.0))
+                    .inner_margin(egui::Margin::same(12.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let puls = (ui.input(|i| i.time) * 4.0).sin() as f32 * 0.5 + 0.5;
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                            ui.painter().circle_filled(r.center(), 4.0 + puls * 2.5, ROT);
+                            ui.label(RichText::new("Aufnahme läuft").strong().color(TINTE));
+                        });
+                        ui.label(
+                            RichText::new(format!(
+                                "Drück jetzt auf deiner Tastatur alle Tasten, bei denen Sound {nr} kommen soll. \
+                                 Sie erscheinen sofort oben."
+                            ))
+                            .color(TINTE),
+                        );
+                        if knopf(ui, "Fertig", farbe).clicked() {
+                            self.aufnahme = None;
+                            self.melden("Tasten gespeichert.", false);
+                        }
+                    });
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    if knopf(ui, "+ Tasten aufnehmen", hell).clicked() {
+                        self.aufnahme_starten(nr);
+                    }
+                    if !tasten.is_empty() && knopf(ui, "Alle entfernen", KARTE).clicked() {
+                        if nr == 1 { self.e.tasten.clear() } else { self.e.tasten2.clear() };
+                        self.speichern();
+                    }
+                });
+            }
+            if nr == 1 {
+                let mut alle = self.e.alle;
+                if ui
+                    .checkbox(&mut alle, "Bei allen anderen Tasten quaken")
+                    .on_hover_text("Sound 1 kommt dann bei jeder Taste, die nicht Sound 2 hat.")
+                    .changed()
+                {
+                    self.e.alle = alle;
+                    self.speichern();
+                }
+            }
+
+            ui.add_space(4.0);
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                if knopf(ui, "▶ Anhören", KARTE).clicked() {
+                    self.anhoeren(nr);
+                }
+                if knopf(ui, "Eigenen Sound wählen …", KARTE).clicked() {
+                    self.eigenen_sound_waehlen(nr);
+                }
+                if herkunft == Herkunft::Eigener && knopf(ui, "Standard-Sound", KARTE).clicked() {
+                    self.standard_sound(nr);
+                }
+            });
+        });
+    }
+
+    fn allgemein_karte(&mut self, ui: &mut egui::Ui) {
+        karte(ui, |ui| {
+            ui.label(RichText::new("Allgemein").size(20.0).strong().color(TINTE));
+            ui.horizontal(|ui| {
+                ui.label("Lautstärke");
+                let mut prozent = (self.e.lautstaerke * 100.0).round();
+                ui.spacing_mut().slider_width = (ui.available_width() - 90.0).max(120.0);
+                let antwort = ui.add(egui::Slider::new(&mut prozent, 0.0..=100.0).suffix(" %").integer());
+                if antwort.changed() {
+                    self.e.lautstaerke = prozent / 100.0;
+                }
+                if antwort.drag_stopped() || (antwort.changed() && !antwort.dragged()) {
+                    self.speichern();
+                    self.anhoeren(1);
+                }
+            });
+            if system::AUTOSTART_MOEGLICH {
+                let mut an = self.autostart;
+                if ui
+                    .checkbox(&mut an, "Mit Windows starten (unsichtbar im Hintergrund)")
+                    .changed()
+                {
+                    match system::autostart_setzen(an) {
+                        Ok(()) => {
+                            self.autostart = an;
+                            self.melden(if an { "Autostart ist an." } else { "Autostart ist aus." }, false);
+                        }
+                        Err(err) => self.melden(format!("Autostart konnte nicht geändert werden: {err}"), true),
+                    }
+                }
+            }
+        });
+    }
+
+    fn fuss(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.0);
+        if let Some(m) = &self.meldung {
+            if m.seit.elapsed() < Duration::from_secs(4) {
+                let farbe = if m.fehler { ROT } else { GRUEN };
+                ui.label(RichText::new(&m.text).strong().color(farbe));
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Änderungen werden automatisch gespeichert und gelten sofort.").size(14.0).color(GRAU));
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.link("Anleitung öffnen").clicked() {
+                let lokal = std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(|d| d.join("Anleitung.html")))
+                    .filter(|p| p.exists());
+                match lokal {
+                    Some(p) => system::oeffnen(&p.to_string_lossy()),
+                    None => system::oeffnen("https://github.com/keininternet11/Quack"),
+                }
+            }
+            ui.label(RichText::new("·").color(GRAU));
+            if ui.link("Quack auf GitHub").clicked() {
+                system::oeffnen("https://github.com/keininternet11/Quack");
+            }
+            ui.label(RichText::new(format!("· Version {}", env!("CARGO_PKG_VERSION"))).size(13.0).color(GRAU));
+        });
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Läuft Quack im Hintergrund?
+        if Instant::now() >= self.status_pruefen_ab {
+            self.laeuft = system::laeuft();
+            self.status_pruefen_ab = Instant::now() + Duration::from_millis(1000);
+        }
+
+        // Gedrückte Tasten (nur während einer Aufnahme)
+        let neue: Vec<String> = self.rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        if let Some(nr) = self.aufnahme {
+            // Tastendrücke nicht zusätzlich an Knöpfe im Fenster geben
+            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_))));
+            if !neue.is_empty() {
+                for n in neue {
+                    self.e.zuweisen(&normalisieren(&n), nr);
+                }
+                self.speichern();
+            }
+        }
+
+        let schnell = self.aufnahme.is_some() || self.hops.map_or(false, |t| t.elapsed().as_secs_f32() < 0.4);
+        ctx.request_repaint_after(Duration::from_millis(if schnell { 33 } else { 500 }));
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().fill(HINTERGRUND).inner_margin(egui::Margin::same(18.0)))
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::none()
+                        .inner_margin(egui::Margin { left: 0.0, right: 12.0, top: 0.0, bottom: 0.0 })
+                        .show(ui, |ui| {
+                            self.kopf(ui);
+                            self.sound_karte(ui, 1);
+                            self.sound_karte(ui, 2);
+                            self.allgemein_karte(ui);
+                            self.fuss(ui);
+                        });
+                });
+            });
+    }
+}
+
+// ================= Bausteine =================
+
+fn stil(ctx: &egui::Context) {
+    let mut v = egui::Visuals::light();
+    v.panel_fill = HINTERGRUND;
+    v.window_fill = KARTE;
+    v.override_text_color = Some(TINTE);
+    v.hyperlink_color = Color32::from_rgb(0x1D, 0x6F, 0xB8);
+    v.selection.bg_fill = GELB;
+    v.selection.stroke = Stroke::new(1.0_f32, TINTE);
+    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+        w.rounding = Rounding::same(10.0);
+    }
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, LINIE);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.5_f32, GRAU);
+    v.widgets.active.bg_stroke = Stroke::new(1.5_f32, TINTE);
+    v.widgets.inactive.bg_fill = Color32::from_rgb(0xE3, 0xEC, 0xF5);
+    v.widgets.hovered.bg_fill = Color32::from_rgb(0xD5, 0xE3, 0xF0);
+    ctx.set_visuals(v);
+
+    let mut s = (*ctx.style()).clone();
+    s.text_styles = [
+        (egui::TextStyle::Heading, egui::FontId::proportional(26.0)),
+        (egui::TextStyle::Body, egui::FontId::proportional(16.0)),
+        (egui::TextStyle::Button, egui::FontId::proportional(15.5)),
+        (egui::TextStyle::Small, egui::FontId::proportional(13.0)),
+        (egui::TextStyle::Monospace, egui::FontId::monospace(14.0)),
+    ]
+    .into();
+    s.spacing.item_spacing = vec2(10.0, 10.0);
+    s.spacing.button_padding = vec2(14.0, 8.0);
+    s.spacing.interact_size.y = 34.0;
+    s.spacing.icon_width = 20.0;
+    ctx.set_style(s);
+}
+
+fn karte<R>(ui: &mut egui::Ui, inhalt: impl FnOnce(&mut egui::Ui) -> R) {
+    egui::Frame::none()
+        .fill(KARTE)
+        .stroke(Stroke::new(1.0_f32, LINIE))
+        .rounding(Rounding::same(16.0))
+        .inner_margin(egui::Margin::same(16.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            inhalt(ui);
+        });
+    ui.add_space(14.0);
+}
+
+fn knopf(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
+    ui.add(
+        egui::Button::new(RichText::new(text).color(TINTE).strong())
+            .fill(fill)
+            .stroke(Stroke::new(1.0_f32, if fill == KARTE { LINIE } else { fill.gamma_multiply(0.85) }))
+            .rounding(Rounding::same(10.0))
+            .min_size(vec2(0.0, 36.0)),
+    )
+}
+
+/// Ein Tasten-Chip. Gibt `true` zurück, wenn auf das × geklickt wurde.
+fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, entfernbar: bool) -> bool {
+    let mut weg = false;
+    egui::Frame::none()
+        .fill(fill)
+        .rounding(Rounding::same(9.0))
+        .inner_margin(egui::Margin { left: 10.0, right: if entfernbar { 4.0 } else { 10.0 }, top: 4.0, bottom: 4.0 })
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(text).strong().color(TINTE));
+                if entfernbar {
+                    let x = ui.add(
+                        egui::Button::new(RichText::new("×").size(17.0).color(GRAU))
+                            .frame(false)
+                            .min_size(vec2(24.0, 24.0)),
+                    );
+                    if x.on_hover_text("Taste entfernen").clicked() {
+                        weg = true;
+                    }
+                }
+            });
+        });
+    weg
+}
+
+fn ente_malen(p: &egui::Painter, r: egui::Rect, hops: f32) {
+    let unten = r.bottom() - 8.0;
+    p.rect_filled(
+        egui::Rect::from_center_size(pos2(r.center().x, unten + 2.0), vec2(r.width() - 6.0, 8.0)),
+        Rounding::same(4.0),
+        WASSER,
+    );
+    let c = pos2(r.center().x - 6.0, unten - 16.0 - hops);
+    // Schwanz
+    p.add(egui::Shape::convex_polygon(
+        vec![c + vec2(-24.0, -2.0), c + vec2(-32.0, -16.0), c + vec2(-14.0, -8.0)],
+        GELB_DUNKEL,
+        Stroke::NONE,
+    ));
+    // Körper
+    p.circle_filled(c + vec2(-8.0, 2.0), 17.0, GELB);
+    p.circle_filled(c + vec2(8.0, 3.0), 16.0, GELB);
+    // Flügel
+    p.circle_filled(c + vec2(-2.0, 2.0), 9.0, GELB_DUNKEL);
+    // Kopf
+    p.circle_filled(c + vec2(16.0, -18.0), 13.0, GELB);
+    // Schnabel
+    p.add(egui::Shape::convex_polygon(
+        vec![c + vec2(26.0, -21.0), c + vec2(40.0, -16.0), c + vec2(26.0, -12.0)],
+        ORANGE,
+        Stroke::NONE,
+    ));
+    // Auge
+    p.circle_filled(c + vec2(19.0, -21.0), 2.8, TINTE);
+    p.circle_filled(c + vec2(20.0, -22.0), 1.0, Color32::WHITE);
+}
+
+/// Fenster-Icon: kleine Ente, per Code gezeichnet.
+fn icon() -> egui::IconData {
+    let g = 64usize;
+    let mut rgba = vec![0u8; g * g * 4];
+    let kreis = |x: f32, y: f32, cx: f32, cy: f32, r: f32| (x - cx).powi(2) + (y - cy).powi(2) <= r * r;
+    for y in 0..g {
+        for x in 0..g {
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let farbe: Option<[u8; 3]> = if kreis(fx, fy, 41.0, 20.0, 3.2) {
+                Some([0x10, 0x26, 0x3D])
+            } else if fx > 47.0 && fx < 62.0 && fy > 19.0 + (fx - 47.0) * 0.05 && fy < 29.0 - (fx - 47.0) * 0.25 {
+                Some([0xFF, 0x8A, 0x1F])
+            } else if kreis(fx, fy, 39.0, 23.0, 12.5) {
+                Some([0xFF, 0xC9, 0x28])
+            } else if kreis(fx, fy, 27.0, 42.0, 8.5) {
+                Some([0xF2, 0xA9, 0x00])
+            } else if kreis(fx, fy, 22.0, 41.0, 16.0) || kreis(fx, fy, 37.0, 42.0, 15.0) {
+                Some([0xFF, 0xC9, 0x28])
+            } else if fy > 52.0 && fy < 60.0 && fx > 4.0 && fx < 60.0 {
+                Some([0x3A, 0xA6, 0xC9])
+            } else {
+                None
+            };
+            if let Some([r, gg, b]) = farbe {
+                let i = (y * g + x) * 4;
+                rgba[i..i + 4].copy_from_slice(&[r, gg, b, 255]);
+            }
+        }
+    }
+    egui::IconData { rgba, width: g as u32, height: g as u32 }
+}

@@ -1,18 +1,21 @@
 [package]
 name = "quack"
-version = "0.1.0"
+version = "2.0.0"
 edition = "2021"
 
 [dependencies]
 rodio = { version = "0.19", default-features = false, features = ["wav", "mp3"] }
+eframe = "=0.29.1"
 
 # Linux: Tastatur direkt über /dev/input lesen (klappt unter Wayland UND X11)
 [target.'cfg(target_os = "linux")'.dependencies]
 evdev = "0.12"
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 
 # Windows / macOS: globaler Tastatur-Hook
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 rdev = "0.5"
+rfd = "0.15"
 
 [profile.release]
 opt-level = 3

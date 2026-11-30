@@ -1,10 +1,13 @@
 ﻿==============================================================
-                  QUACK - Anleitung
+                  QUACK - Anleitung (Version 2.0)
 ==============================================================
 
 Quack lässt deinen PC quaken, wenn du bestimmte Tasten drückst.
 Es läuft unsichtbar im Hintergrund und funktioniert in jedem
 Programm, egal ob Browser, Discord oder Spiel.
+
+Es gibt zwei Sounds: Sound 1 ist eine Ente, Sound 2 kommt
+standardmäßig bei der Rücktaste (Backspace).
 
 
 --------------------------------------------------------------
@@ -16,13 +19,18 @@ Programm, egal ob Browser, Discord oder Spiel.
    Windows geschützt"):
    -> "Weitere Informationen" anklicken -> "Trotzdem ausführen".
    Das kommt, weil Quack nicht offiziell signiert ist.
-3. Tasten eingeben, bei denen es quaken soll (z. B. q space).
+3. Tasten eingeben, bei denen die Ente quaken soll
+   (z. B. q space). Das kannst du später jederzeit im
+   Quack-Fenster ändern.
 4. Auswählen, ob du eine Desktop-Verknüpfung willst und ob
    Quack mit Windows automatisch starten soll.
-5. Fertig. Quack startet direkt im Hintergrund.
+5. Fertig. Quack startet und das Quack-Fenster geht auf.
 
 Admin-Rechte brauchst du nicht. Quack wird hier installiert:
    %LOCALAPPDATA%\Programs\Quack
+
+Bei einem Update installierst du einfach über die alte Version
+drüber. Deine Einstellungen bleiben erhalten.
 
 Wird das Setup komplett blockiert ("Eine Anwendungssteuerungs-
 richtlinie hat diese Datei blockiert"), ist die "Intelligente
@@ -32,148 +40,114 @@ App-Steuerung" von Windows an. Ausschalten unter:
 
 
 --------------------------------------------------------------
-2. BENUTZEN
+2. DAS QUACK-FENSTER
 --------------------------------------------------------------
 
-Im Startmenü unter "Quack" findest du:
+Öffnen: Startmenü -> "Quack" (oder das Enten-Symbol auf dem
+Desktop). Im Fenster stellst du alles ein:
 
-   Quack starten        startet Quack unsichtbar im Hintergrund
-   Quack einstellen     Tasten ändern, Autostart an/aus
-   Quack beenden        stoppt Quack
-   Quack deinstallieren entfernt Quack wieder
-   Quack Anleitung      diese Datei
+   Oben
+      Zeigt, ob Quack gerade läuft. Mit "Starten" und
+      "Stoppen" schaltest du es an und aus. Klick auf die
+      Ente, dann quakt sie.
 
-Quack kann immer nur einmal laufen. Startest du es doppelt,
-passiert nichts. Es quakt also nie zweimal gleichzeitig.
+   Sound 1 und Sound 2
+      Jede Taste wird als Kärtchen angezeigt.
+      x                 entfernt die Taste
+      + Tasten aufnehmen  einfach die gewünschten Tasten auf
+                        der Tastatur drücken, sie erscheinen
+                        sofort. Danach auf "Fertig" klicken.
+      Alle entfernen    nimmt alle Tasten des Sounds weg
+      Bei allen anderen Tasten quaken  (nur Sound 1)
+                        Sound 1 kommt bei jeder Taste, die
+                        nicht Sound 2 hat.
+      Anhören           spielt den Sound ab
+      Eigenen Sound wählen …  eine WAV- oder MP3-Datei
+                        aussuchen
+      Standard-Sound    zurück zum Original
 
+   Allgemein
+      Lautstärke        von 0 bis 100 %
+      Mit Windows starten  Quack startet bei jeder Anmeldung
+                        unsichtbar im Hintergrund
 
---------------------------------------------------------------
-3. EINSTELLUNGEN
---------------------------------------------------------------
-
-"Quack einstellen" im Startmenü (oder "Quack Einstellungen.exe"
-im Installationsordner) öffnet ein Menü. Du tippst die Nummer
-ein und drückst Enter:
-
-   1) Tasten für Sound 1 aufnehmen
-      Einfach alle Tasten drücken, bei denen es quaken soll,
-      danach Enter. Das ist der einfachste Weg.
-
-   2) Tasten für Sound 1 eintippen
-      Tastennamen mit Leerzeichen getrennt eingeben,
-      z. B.:  q space enter f1
-      So kannst du auch Enter selbst als Quak-Taste nehmen.
-
-   3) Sound 1 bei JEDER Taste
-      (außer den Tasten, die Sound 2 haben)
-
-   4) Tasten für Sound 2 aufnehmen
-   5) Tasten für Sound 2 eintippen
-      Genau wie 1 und 2, nur für den zweiten Sound.
-      Standard: Sound 2 kommt bei der Rücktaste (backspace).
-      Leer lassen bei 5 = kein Sound 2.
-
-   6) Autostart mit Windows an/aus
-      AN = Quack startet bei jeder Anmeldung von selbst.
-
-   7) Speichern und Quack starten
-   8) Speichern und schließen
-   0) Abbrechen, ohne zu speichern
+Alles wird automatisch gespeichert. Ein laufendes Quack
+übernimmt Änderungen sofort, ohne Neustart.
 
 Jede Taste hat höchstens einen Sound. Gibst du einer Taste
 Sound 2, verliert sie Sound 1 automatisch (und umgekehrt).
 
-Änderungen gelten SOFORT. Ein laufendes Quack übernimmt die
-neuen Tasten nach ca. 1 Sekunde, ohne Neustart.
-
-Die Einstellungen liegen in:
-   %APPDATA%\Quack\tasten.txt
+Das Fenster kannst du einfach schließen. Quack läuft im
+Hintergrund weiter, bis du auf "Stoppen" klickst.
 
 
 --------------------------------------------------------------
-4. TASTENNAMEN (für Option 2 und 5)
+3. STARTMENÜ
 --------------------------------------------------------------
 
-   Buchstaben       a b c ... z
-   Ziffern          0 1 2 ... 9
-   Leertaste        space
-   Enter            enter
-   Escape           esc
-   Tab              tab
-   Rücktaste        backspace
-   Entfernen        delete
-   Feststelltaste   capslock
-   Shift            leftshift   rightshift
-   Strg             leftctrl    rightctrl
-   Alt / AltGr      leftalt     rightalt
-   Windows-Taste    leftmeta
-   Pfeiltasten      up down left right
-   F-Tasten         f1 f2 ... f12
-
-Groß-/Kleinschreibung ist egal.
+   Quack                öffnet das Quack-Fenster
+   Quack beenden        stoppt Quack
+   Quack Anleitung      diese Anleitung als Webseite
+   Quack deinstallieren entfernt Quack wieder
 
 
 --------------------------------------------------------------
-5. EIGENEN SOUND BENUTZEN
+4. EIGENE SOUNDS
 --------------------------------------------------------------
 
-Sound 1 ist die eingebaute Ente, Sound 2 ein eingebautes
-Synth-Quaken. Beide kannst du durch eigene Sounds ersetzen:
+Am einfachsten im Quack-Fenster: "Eigenen Sound wählen …"
+bei Sound 1 oder Sound 2. Quack merkt sich eine Kopie, du
+kannst die Originaldatei danach also verschieben oder löschen.
 
-1. Quack beenden.
-2. Deine Sounddatei umbenennen:
-      für Sound 1:  quack.wav   (oder quack.mp3)
-      für Sound 2:  quack2.wav  (oder quack2.mp3)
-3. In den Installationsordner kopieren (alte Datei ersetzen):
-      %LOCALAPPDATA%\Programs\Quack
-   (Den Pfad einfach oben in die Adresszeile vom Explorer
-   einfügen.)
-4. Quack wieder starten.
-
-Tipp: Der Sound sollte kurz sein (unter 1 Sekunde) und keine
-Stille am Anfang haben, sonst kommt das Quaken verzögert.
+Tipp: Der Sound sollte kurz sein und keine Stille am Anfang
+haben, sonst kommt das Quaken verzögert.
 
 
 --------------------------------------------------------------
-6. PROBLEME?
+5. PROBLEME?
 --------------------------------------------------------------
 
 Kein Ton
-   -> Läuft Quack? (Task-Manager: Strg+Shift+Esc -> quack.exe)
+   -> Steht oben im Quack-Fenster "Quack läuft"? Sonst auf
+      "Starten" klicken.
    -> Ist das richtige Ausgabegerät (Lautsprecher/Headset) in
       Windows als Standard eingestellt? Quack spielt immer über
       das Standardgerät.
+   -> Ist die Lautstärke im Quack-Fenster über 0 %?
 
 Quakt in einem Spiel nicht
    -> Das Spiel läuft wahrscheinlich als Administrator. Dann
       muss Quack auch als Administrator laufen: Rechtsklick auf
-      "Quack starten" -> "Als Administrator ausführen".
+      "Quack" -> "Als Administrator ausführen" -> "Starten".
 
-Quack lässt sich nicht beenden
-   -> "Quack beenden" im Startmenü, oder im Task-Manager
-      quack.exe -> "Task beenden".
+Das Quack-Fenster geht nicht auf
+   -> Das Fenster braucht einen aktuellen Grafiktreiber.
+      Quack selbst funktioniert trotzdem: Es läuft mit
+      Autostart auch ohne Fenster.
 
 Quack startet nach dem Beenden wieder
-   -> Autostart ist an. Über "Quack einstellen" -> 4 abschalten.
+   -> Autostart ist an. Im Quack-Fenster bei "Mit Windows
+      starten" den Haken entfernen.
 
 
 --------------------------------------------------------------
-7. DEINSTALLIEREN
+6. DEINSTALLIEREN
 --------------------------------------------------------------
 
 Startmenü -> Quack -> "Quack deinstallieren"
 oder: Einstellungen -> Apps -> Installierte Apps -> Quack.
 
-Dabei werden auch Autostart und Einstellungen entfernt.
+Dabei werden auch Autostart, Einstellungen und eigene Sounds
+entfernt.
 
 
 --------------------------------------------------------------
-8. FÜR FORTGESCHRITTENE: KOMMANDOZEILE
+7. FÜR FORTGESCHRITTENE: KOMMANDOZEILE
 --------------------------------------------------------------
 
-   quack.exe                   startet mit den gespeicherten Tasten
-   quack.exe --einstellen      öffnet das Einstellungsmenü
-   quack.exe --hintergrund     läuft unsichtbar (für Autostart)
+   quack.exe                   öffnet das Quack-Fenster
+   quack.exe --hintergrund     startet Quack unsichtbar
+   quack.exe --stoppen         beendet ein laufendes Quack
    quack.exe q space           quakt bei Q und Leertaste
                                (ignoriert die Einstellungen)
    quack.exe --all             quakt bei jeder Taste
@@ -181,10 +155,11 @@ Dabei werden auch Autostart und Einstellungen entfernt.
    quack.exe --sound datei.mp3  eigene Sounddatei für Sound 1
    quack.exe --sound2 datei.mp3 eigene Sounddatei für Sound 2
 
+Die Einstellungen liegen in %APPDATA%\Quack.
+
 Selbst bauen (Rust nötig):
    cargo build --release
-   Die quack.wav im Projektordner wird dabei in die exe eingebaut.
-   Eine quack2.wav im installer-Ordner kommt mit ins Setup.
+   Den Quellcode gibt es auf github.com/keininternet11/Quack
 
 
 ==============================================================
