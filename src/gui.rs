@@ -57,6 +57,10 @@ struct App {
     autostart: bool,
     meldung: Option<Meldung>,
     hops: Option<Instant>,
+    /// Liefert der globale Tastatur-Hook Tasten? Sonst nehmen wir die Tasten aus dem Fenster.
+    hook_liefert: bool,
+    mods_vorher: egui::Modifiers,
+    aufnahme_anzahl: usize,
 }
 
 impl App {
@@ -81,6 +85,9 @@ impl App {
             autostart: system::AUTOSTART_MOEGLICH && system::autostart_ist_an(),
             meldung: None,
             hops: None,
+            hook_liefert: false,
+            mods_vorher: egui::Modifiers::NONE,
+            aufnahme_anzahl: 0,
         }
     }
 
@@ -116,11 +123,9 @@ impl App {
     fn aufnahme_starten(&mut self, nr: u8) {
         if self.rx.is_none() {
             let (tx, rx) = mpsc::channel();
+            // Klappt der globale Hook nicht, nehmen wir die Tasten direkt aus dem Fenster.
             if tastatur::starten(tx) {
                 self.rx = Some(rx);
-            } else {
-                self.melden("Die Tastatur lässt sich nicht lesen.", true);
-                return;
             }
         }
         // alte Tastendrücke wegwerfen
@@ -128,6 +133,7 @@ impl App {
             while rx.try_recv().is_ok() {}
         }
         self.aufnahme = Some(nr);
+        self.aufnahme_anzahl = 0;
     }
 
     fn eigenen_sound_waehlen(&mut self, nr: u8) {
@@ -286,6 +292,11 @@ impl App {
                             ))
                             .color(TINTE),
                         );
+                        ui.label(
+                            RichText::new(format!("Erkannte Tastendrücke: {}", self.aufnahme_anzahl))
+                                .size(14.0)
+                                .color(GRAU),
+                        );
                         if knopf(ui, "Fertig", farbe).clicked() {
                             self.aufnahme = None;
                             self.melden("Tasten gespeichert.", false);
@@ -404,16 +415,49 @@ impl eframe::App for App {
         }
 
         // Gedrückte Tasten (nur während einer Aufnahme)
-        let neue: Vec<String> = self.rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        let vom_hook: Vec<String> = self.rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
         if let Some(nr) = self.aufnahme {
+            // Zweiter Weg: Tasten, die das Fenster selbst bekommt (falls der Hook nichts liefert)
+            let mut vom_fenster: Vec<String> = ctx.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::Key { key, pressed: true, repeat: false, .. } => Some(egui_taste(*key)),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            let m = ctx.input(|i| i.modifiers);
+            if m.shift && !self.mods_vorher.shift {
+                vom_fenster.push("leftshift".into());
+            }
+            if m.ctrl && !self.mods_vorher.ctrl {
+                vom_fenster.push("leftctrl".into());
+            }
+            if m.alt && !self.mods_vorher.alt {
+                vom_fenster.push("leftalt".into());
+            }
+            self.mods_vorher = m;
+
             // Tastendrücke nicht zusätzlich an Knöpfe im Fenster geben
             ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_))));
+
+            if !vom_hook.is_empty() {
+                self.hook_liefert = true;
+            }
+            let neue = if self.hook_liefert { vom_hook } else { vom_fenster };
             if !neue.is_empty() {
                 for n in neue {
-                    self.e.zuweisen(&normalisieren(&n), nr);
+                    let n = normalisieren(&n);
+                    if !n.is_empty() {
+                        self.e.zuweisen(&n, nr);
+                        self.aufnahme_anzahl += 1;
+                    }
                 }
                 self.speichern();
             }
+        } else {
+            self.mods_vorher = ctx.input(|i| i.modifiers);
         }
 
         let schnell = self.aufnahme.is_some() || self.hops.map_or(false, |t| t.elapsed().as_secs_f32() < 0.4);
@@ -584,4 +628,43 @@ fn icon() -> egui::IconData {
         }
     }
     egui::IconData { rgba, width: g as u32, height: g as u32 }
+}
+
+/// Name einer Taste, die das Fenster selbst bekommen hat – so wie der Tastatur-Hook sie nennt.
+fn egui_taste(key: egui::Key) -> String {
+    let n = key.name();
+    let fest = match n {
+        "Space" => "space",
+        "Enter" => "enter",
+        "Escape" => "esc",
+        "Tab" => "tab",
+        "Backspace" => "backspace",
+        "Delete" => "delete",
+        "Insert" => "insert",
+        "Home" => "home",
+        "End" => "end",
+        "PageUp" => "pageup",
+        "PageDown" => "pagedown",
+        "Up" | "ArrowUp" => "up",
+        "Down" | "ArrowDown" => "down",
+        "Left" | "ArrowLeft" => "left",
+        "Right" | "ArrowRight" => "right",
+        "Minus" => "minus",
+        "Comma" => "comma",
+        "Period" => "dot",
+        "Plus" | "Equals" => "equal",
+        "Semicolon" => "semicolon",
+        "Slash" => "slash",
+        "Backslash" => "backslash",
+        "Backtick" => "backquote",
+        "OpenBracket" => "leftbracket",
+        "CloseBracket" => "rightbracket",
+        "Quote" => "quote",
+        _ => "",
+    };
+    if !fest.is_empty() {
+        return fest.to_string();
+    }
+    let n = n.strip_prefix("Num").unwrap_or(n);
+    n.to_lowercase()
 }
