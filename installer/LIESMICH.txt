@@ -71,8 +71,11 @@ Desktop). Im Fenster stellst du alles ein:
       Mit Windows starten  Quack startet bei jeder Anmeldung
                         unsichtbar im Hintergrund
 
-Alles wird automatisch gespeichert. Ein laufendes Quack
-übernimmt Änderungen sofort, ohne Neustart.
+Unten im Fenster ist der Knopf "Speichern" (oder Strg+S).
+Erst damit gelten deine Änderungen: Quack speichert sie und
+übernimmt sie sofort, du musst nichts neu starten.
+Mit "Verwerfen" machst du ungespeicherte Änderungen rückgängig.
+Schließt du das Fenster vorher, fragt Quack nach.
 
 Jede Taste hat höchstens einen Sound. Gibst du einer Taste
 Sound 2, verliert sie Sound 1 automatisch (und umgekehrt).
