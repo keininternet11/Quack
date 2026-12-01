@@ -48,6 +48,10 @@ struct Meldung {
 
 struct App {
     e: Einstellungen,
+    /// Stand der Datei – alles, was davon abweicht, ist noch nicht gespeichert.
+    gespeichert: Einstellungen,
+    frage_schliessen: bool,
+    schliessen_ok: bool,
     laeuft: bool,
     status_pruefen_ab: Instant,
     aufnahme: Option<u8>,
@@ -75,7 +79,10 @@ impl App {
             }
         };
         App {
+            gespeichert: e.clone(),
             e,
+            frage_schliessen: false,
+            schliessen_ok: false,
             laeuft: system::laeuft(),
             status_pruefen_ab: Instant::now() + Duration::from_millis(800),
             aufnahme: None,
@@ -95,10 +102,37 @@ impl App {
         self.meldung = Some(Meldung { text: text.into(), fehler, seit: Instant::now() });
     }
 
-    fn speichern(&mut self) {
+    fn geaendert(&self) -> bool {
+        self.e != self.gespeichert
+    }
+
+    /// Speichert und startet Quack im Hintergrund neu, damit alles sofort gilt.
+    fn speichern_und_uebernehmen(&mut self) {
+        self.aufnahme = None;
         if let Err(err) = einstellungen::speichern(&self.e) {
             self.melden(format!("Speichern fehlgeschlagen: {err}"), true);
+            return;
         }
+        self.gespeichert = self.e.clone();
+        let lief = self.laeuft;
+        std::thread::spawn(system::neu_starten);
+        self.laeuft = true;
+        self.status_pruefen_ab = Instant::now() + Duration::from_millis(2500);
+        self.melden(
+            if lief {
+                "Gespeichert! Quack nutzt jetzt die neuen Einstellungen."
+            } else {
+                "Gespeichert! Quack läuft jetzt im Hintergrund."
+            },
+            false,
+        );
+    }
+
+    fn verwerfen(&mut self) {
+        self.aufnahme = None;
+        self.e = self.gespeichert.clone();
+        self.sounds = [None, None];
+        self.melden("Änderungen verworfen.", false);
     }
 
     fn sound(&mut self, nr: u8) -> (Klang, Herkunft) {
@@ -149,8 +183,7 @@ impl App {
                 let name = datei.file_name().map(|n| n.to_string_lossy().into_owned());
                 if nr == 1 { self.e.name1 = name } else { self.e.name2 = name }
                 self.sounds[(nr - 1) as usize] = None;
-                self.speichern();
-                self.melden(format!("Sound {nr} geändert."), false);
+                self.melden(format!("Sound {nr} ausgewählt. Klick unten auf Speichern."), false);
                 self.anhoeren(nr);
             }
             Err(err) => self.melden(err, true),
@@ -161,8 +194,7 @@ impl App {
         klang::eigene_datei_loeschen(nr);
         if nr == 1 { self.e.name1 = None } else { self.e.name2 = None }
         self.sounds[(nr - 1) as usize] = None;
-        self.speichern();
-        self.melden(format!("Sound {nr} ist wieder der Standard-Sound."), false);
+        self.melden(format!("Sound {nr} ist wieder der Standard-Sound. Klick unten auf Speichern."), false);
     }
 
     // ================= Bereiche =================
@@ -205,7 +237,7 @@ impl App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.laeuft {
                             if knopf(ui, "Stoppen", KARTE).clicked() {
-                                system::stoppen();
+                                std::thread::spawn(system::stoppen_sicher);
                                 self.laeuft = false;
                                 self.status_pruefen_ab = Instant::now() + Duration::from_millis(1200);
                             }
@@ -267,7 +299,6 @@ impl App {
             });
             if let Some(t) = entfernen {
                 if nr == 1 { self.e.tasten.remove(&t) } else { self.e.tasten2.remove(&t) };
-                self.speichern();
             }
 
             // Aufnehmen
@@ -299,7 +330,7 @@ impl App {
                         );
                         if knopf(ui, "Fertig", farbe).clicked() {
                             self.aufnahme = None;
-                            self.melden("Tasten gespeichert.", false);
+                            self.melden("Tasten übernommen. Klick unten auf Speichern.", false);
                         }
                     });
             } else {
@@ -309,8 +340,7 @@ impl App {
                     }
                     if !tasten.is_empty() && knopf(ui, "Alle entfernen", KARTE).clicked() {
                         if nr == 1 { self.e.tasten.clear() } else { self.e.tasten2.clear() };
-                        self.speichern();
-                    }
+                            }
                 });
             }
             if nr == 1 {
@@ -321,8 +351,7 @@ impl App {
                     .changed()
                 {
                     self.e.alle = alle;
-                    self.speichern();
-                }
+                    }
             }
 
             ui.add_space(4.0);
@@ -353,7 +382,6 @@ impl App {
                     self.e.lautstaerke = prozent / 100.0;
                 }
                 if antwort.drag_stopped() || (antwort.changed() && !antwort.dragged()) {
-                    self.speichern();
                     self.anhoeren(1);
                 }
             });
@@ -377,14 +405,8 @@ impl App {
 
     fn fuss(&mut self, ui: &mut egui::Ui) {
         ui.add_space(4.0);
-        if let Some(m) = &self.meldung {
-            if m.seit.elapsed() < Duration::from_secs(4) {
-                let farbe = if m.fehler { ROT } else { GRUEN };
-                ui.label(RichText::new(&m.text).strong().color(farbe));
-            }
-        }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Änderungen werden automatisch gespeichert und gelten sofort.").size(14.0).color(GRAU));
+            ui.label(RichText::new("Tipp: Mit Strg+S speicherst du auch.").size(14.0).color(GRAU));
         });
         ui.horizontal_wrapped(|ui| {
             if ui.link("Anleitung öffnen").clicked() {
@@ -454,7 +476,6 @@ impl eframe::App for App {
                         self.aufnahme_anzahl += 1;
                     }
                 }
-                self.speichern();
             }
         } else {
             self.mods_vorher = ctx.input(|i| i.modifiers);
@@ -462,6 +483,84 @@ impl eframe::App for App {
 
         let schnell = self.aufnahme.is_some() || self.hops.map_or(false, |t| t.elapsed().as_secs_f32() < 0.4);
         ctx.request_repaint_after(Duration::from_millis(if schnell { 33 } else { 500 }));
+
+        // Strg+S = Speichern
+        if self.aufnahme.is_none() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)) {
+            self.speichern_und_uebernehmen();
+        }
+
+        // Fenster schließen mit ungespeicherten Änderungen? -> nachfragen
+        if ctx.input(|i| i.viewport().close_requested()) && self.geaendert() && !self.schliessen_ok {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.frage_schliessen = true;
+        }
+        if self.frage_schliessen {
+            egui::Window::new("Änderungen speichern?")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+                .show(ctx, |ui| {
+                    ui.label("Du hast Änderungen, die noch nicht gespeichert sind.");
+                    ui.horizontal(|ui| {
+                        if knopf(ui, "Speichern", GELB).clicked() {
+                            self.speichern_und_uebernehmen();
+                            self.schliessen_ok = true;
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        if knopf(ui, "Nicht speichern", KARTE).clicked() {
+                            self.schliessen_ok = true;
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        if knopf(ui, "Abbrechen", KARTE).clicked() {
+                            self.frage_schliessen = false;
+                        }
+                    });
+                });
+        }
+
+        // Feste Leiste unten mit dem Speichern-Knopf
+        egui::TopBottomPanel::bottom("speichern")
+            .frame(
+                egui::Frame::none()
+                    .fill(KARTE)
+                    .stroke(Stroke::new(1.0_f32, LINIE))
+                    .inner_margin(egui::Margin::symmetric(18.0, 12.0)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let geaendert = self.geaendert();
+                    let frische_meldung = self
+                        .meldung
+                        .as_ref()
+                        .filter(|m| m.seit.elapsed() < Duration::from_secs(4))
+                        .map(|m| (m.text.clone(), m.fehler));
+                    if let Some((text, fehler)) = frische_meldung {
+                        ui.label(RichText::new(text).strong().color(if fehler { ROT } else { GRUEN }));
+                    } else if geaendert {
+                        let (r, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+                        ui.painter().circle_filled(r.center(), 5.0, ORANGE);
+                        ui.label(RichText::new("Nicht gespeicherte Änderungen").strong().color(TINTE));
+                    } else {
+                        ui.label(RichText::new("✔ Alles gespeichert").color(GRUEN));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let speichern = ui.add_enabled(
+                            geaendert,
+                            egui::Button::new(RichText::new("Speichern").strong().size(17.0).color(TINTE))
+                                .fill(if geaendert { GELB } else { Color32::from_rgb(0xE3, 0xEC, 0xF5) })
+                                .stroke(Stroke::new(1.0_f32, if geaendert { GELB_DUNKEL } else { LINIE }))
+                                .rounding(Rounding::same(10.0))
+                                .min_size(vec2(130.0, 42.0)),
+                        );
+                        if speichern.on_hover_text("Speichert und übernimmt die Änderungen sofort (Strg+S)").clicked() {
+                            self.speichern_und_uebernehmen();
+                        }
+                        if geaendert && knopf(ui, "Verwerfen", KARTE).clicked() {
+                            self.verwerfen();
+                        }
+                    });
+                });
+            });
 
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(HINTERGRUND).inner_margin(egui::Margin::same(18.0)))

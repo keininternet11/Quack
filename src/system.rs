@@ -47,6 +47,46 @@ pub fn stoppen() {
     }
 }
 
+/// Stoppt Quack und wartet, bis es wirklich aus ist (notfalls hart beenden).
+pub fn stoppen_sicher() {
+    if !laeuft() {
+        return;
+    }
+    stoppen();
+    let start = std::time::Instant::now();
+    while laeuft() && start.elapsed() < Duration::from_millis(2000) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if laeuft() {
+        andere_quacks_beenden();
+        std::thread::sleep(Duration::from_millis(400));
+    }
+}
+
+/// Startet Quack im Hintergrund (neu), damit neue Einstellungen sicher gelten.
+pub fn neu_starten() {
+    stoppen_sicher();
+    let _ = im_hintergrund_starten();
+}
+
+/// Beendet alle anderen quack.exe-Prozesse (nicht dieses Fenster).
+#[cfg(windows)]
+fn andere_quacks_beenden() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let filter = format!("PID ne {}", std::process::id());
+    let _ = std::process::Command::new("taskkill")
+        .args(["/F", "/IM", "quack.exe", "/FI", filter.as_str()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
+#[cfg(not(windows))]
+fn andere_quacks_beenden() {}
+
 pub fn im_hintergrund_starten() -> std::io::Result<()> {
     let exe = std::env::current_exe()?;
     let mut cmd = std::process::Command::new(&exe);
