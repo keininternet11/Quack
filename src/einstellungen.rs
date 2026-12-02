@@ -10,6 +10,9 @@
 //!   tasten: q space ctrl+z        (auch Tastenkombis)
 //!   alle: nein                    (ja = bei allen Tasten ohne eigenen Sound)
 //!   pegel: 100                    (Lautstärke dieses Sounds in %)
+//!   modus: zufall                 (zufall / reihe / mischen – bei mehreren Varianten)
+//!   art: zufall                   (nur beim Zufalls-Sound: spielt einen anderen Sound)
+//!   im_zufall: ja                 (macht dieser Sound beim Zufalls-Sound mit?)
 //!   wartezeit: 0.0                (Sekunden, bevor der Sound wieder kommen darf)
 //!
 //! Dazu oben: pause_kombi: ctrl+alt+q   (oder: aus)
@@ -91,6 +94,53 @@ impl Quelle {
     }
 }
 
+/// In welcher Reihenfolge Varianten (bzw. beim Zufalls-Sound: Sounds) drankommen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Modus {
+    /// zufällig, aber nie zweimal hintereinander dasselbe
+    Zufall,
+    /// immer der Reihe nach
+    Reihe,
+    /// jeder einmal in zufälliger Reihenfolge, dann neu mischen
+    Mischen,
+}
+
+impl Modus {
+    pub const ALLE: [Modus; 3] = [Modus::Zufall, Modus::Reihe, Modus::Mischen];
+
+    fn id(self) -> &'static str {
+        match self {
+            Modus::Zufall => "zufall",
+            Modus::Reihe => "reihe",
+            Modus::Mischen => "mischen",
+        }
+    }
+    fn aus_id(t: &str) -> Modus {
+        Modus::ALLE.into_iter().find(|m| m.id() == t.trim()).unwrap_or(Modus::Zufall)
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Modus::Zufall => "Zufällig",
+            Modus::Reihe => "Der Reihe nach",
+            Modus::Mischen => "Gemischt (jeder einmal)",
+        }
+    }
+    pub fn erklaerung(self) -> &'static str {
+        match self {
+            Modus::Zufall => "Jedes Mal zufällig – aber nie zweimal hintereinander dasselbe.",
+            Modus::Reihe => "Immer schön der Reihe nach, dann wieder von vorn.",
+            Modus::Mischen => "Jeder kommt einmal dran, in zufälliger Reihenfolge – dann wird neu gemischt.",
+        }
+    }
+}
+
+/// Normaler Sound oder Zufalls-Sound (spielt zufällig einen der anderen Sounds).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Art {
+    Normal,
+    ZufallAusSounds,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct SoundEintrag {
     pub name: String,
@@ -104,6 +154,11 @@ pub struct SoundEintrag {
     pub pegel: f32,
     /// So viele Sekunden muss der Sound warten, bevor er wieder abgespielt wird.
     pub wartezeit: f32,
+    pub art: Art,
+    /// Reihenfolge der Varianten (beim Zufalls-Sound: der Sounds)
+    pub modus: Modus,
+    /// Macht dieser Sound beim Zufalls-Sound mit?
+    pub im_zufall: bool,
 }
 
 impl SoundEintrag {
@@ -115,7 +170,24 @@ impl SoundEintrag {
             alle: false,
             pegel: 1.0,
             wartezeit: 0.0,
+            art: Art::Normal,
+            modus: Modus::Zufall,
+            im_zufall: true,
         }
+    }
+
+    /// Ein Zufalls-Sound: spielt bei seiner Taste zufällig einen der anderen Sounds.
+    pub fn neu_zufall() -> Self {
+        let mut s = SoundEintrag::neu("Zufall", Quelle::Eingebaut(Eingebaut::Ente));
+        s.quellen.clear();
+        s.art = Art::ZufallAusSounds;
+        s.modus = Modus::Mischen;
+        s.im_zufall = false;
+        s
+    }
+
+    pub fn ist_zufall(&self) -> bool {
+        self.art == Art::ZufallAusSounds
     }
 }
 
@@ -230,6 +302,12 @@ impl Einstellungen {
             t += &format!("alle: {}\n", if s.alle { "ja" } else { "nein" });
             t += &format!("pegel: {}\n", (s.pegel * 100.0).round() as i32);
             t += &format!("wartezeit: {:.1}\n", s.wartezeit);
+            t += &format!("modus: {}\n", s.modus.id());
+            if s.ist_zufall() {
+                t += "art: zufall\n";
+            } else {
+                t += &format!("im_zufall: {}\n", if s.im_zufall { "ja" } else { "nein" });
+            }
         }
         t
     }
@@ -349,13 +427,24 @@ fn laden_neu(text: &str) -> Einstellungen {
             if let Ok(v) = v.replace(',', ".").parse::<f32>() {
                 s.wartezeit = v.clamp(0.0, 60.0);
             }
+        } else if let Some(v) = wert(zeile, "modus") {
+            s.modus = Modus::aus_id(v);
+        } else if let Some(v) = wert(zeile, "art") {
+            if v.eq_ignore_ascii_case("zufall") {
+                s.art = Art::ZufallAusSounds;
+                s.im_zufall = false;
+            }
+        } else if let Some(v) = wert(zeile, "im_zufall") {
+            s.im_zufall = !v.eq_ignore_ascii_case("nein");
         }
     }
     // Sicherheitshalber: eine Taste nur bei einem Sound, nur ein "alle", mind. eine Quelle
     let mut gesehen = HashSet::new();
     let mut alle_vergeben = false;
     for s in &mut e.sounds {
-        if s.quellen.is_empty() {
+        if s.ist_zufall() {
+            s.quellen.clear();
+        } else if s.quellen.is_empty() {
             s.quellen.push(Quelle::Eingebaut(Eingebaut::Ente));
         }
         s.tasten.retain(|t| gesehen.insert(t.clone()));
@@ -470,6 +559,11 @@ mod tests {
         e.pause_kombi = Some(Kombi::aus_text("ctrl+alt+p").unwrap());
         e.sounds[1].quellen.push(Quelle::Eingebaut(Eingebaut::Synth));
         e.sounds[0].tasten.insert("ctrl+z".into());
+        e.sounds[0].modus = Modus::Reihe;
+        e.sounds[1].im_zufall = false;
+        let mut z = SoundEintrag::neu_zufall();
+        z.tasten.insert("r".into());
+        e.sounds.push(z);
         let zurueck = laden_neu(&e.als_text());
         assert_eq!(zurueck, e);
         let mut aus = e.clone();

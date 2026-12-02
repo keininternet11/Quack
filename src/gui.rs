@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, pos2, vec2, Color32, RichText, Rounding, Sense, Stroke};
 use rodio::{OutputStream, OutputStreamHandle};
 
-use crate::einstellungen::{self, Eingebaut, Einstellungen, Kombi, Quelle, SoundEintrag};
+use crate::auswahl::{Auswahl, Zufall};
+use crate::einstellungen::{self, Eingebaut, Einstellungen, Kombi, Modus, Quelle, SoundEintrag};
 use crate::klang::{self, Klang};
 use crate::system::{self, Status};
 use crate::tastatur::{self, anzeigename, normalisieren};
@@ -54,6 +55,10 @@ struct App {
     status: Status,
     /// Wartet das Fenster gerade auf eine Tastenkombi (für Pause oder einen Sound)?
     kombi_ziel: Option<KombiZiel>,
+    /// Beim Anhören dieselbe Reihenfolge wie Quack selbst (Zufall, Reihe, Gemischt)
+    vorschau_varianten: Vec<Auswahl>,
+    vorschau_sounds: Vec<Auswahl>,
+    zufall: Zufall,
     /// Neuere Version auf GitHub (z. B. "2.3"), falls gefunden
     update: Arc<Mutex<Option<String>>>,
     status_pruefen_ab: Instant,
@@ -89,6 +94,9 @@ impl App {
             schliessen_ok: false,
             status: system::status(),
             kombi_ziel: None,
+            vorschau_varianten: Vec::new(),
+            vorschau_sounds: Vec::new(),
+            zufall: Zufall::neu(),
             update: crate::update::im_hintergrund_pruefen(),
             status_pruefen_ab: Instant::now() + Duration::from_millis(800),
             aufnahme: None,
@@ -150,19 +158,52 @@ impl App {
     }
 
     fn anhoeren(&mut self, idx: usize) {
-        let Some(n) = self.e.sounds.get(idx).map(|s| s.quellen.len()) else { return };
-        // bei mehreren Varianten jedes Mal eine andere
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos() as usize)
-            .unwrap_or(0);
-        self.anhoeren_variante(idx, nanos % n.max(1));
+        let n = self.e.sounds.len();
+        if idx >= n {
+            return;
+        }
+        self.vorschau_varianten.resize(n, Auswahl::default());
+        self.vorschau_sounds.resize(n, Auswahl::default());
+        // Zufalls-Sound: erst einen der mitmachenden Sounds auswählen
+        let (ziel, extra) = if self.e.sounds[idx].ist_zufall() {
+            let kandidaten = self.zufall_kandidaten();
+            let modus = self.e.sounds[idx].modus;
+            match self.vorschau_sounds[idx].naechste(kandidaten.len(), modus, &mut self.zufall) {
+                Some(k) => (kandidaten[k], self.e.sounds[idx].pegel),
+                None => {
+                    self.melden("Hak beim Zufalls-Sound mindestens einen Sound an.", true);
+                    return;
+                }
+            }
+        } else {
+            (idx, 1.0)
+        };
+        let s = &self.e.sounds[ziel];
+        let (anzahl, modus) = (s.quellen.len(), s.modus);
+        if let Some(v) = self.vorschau_varianten[ziel].naechste(anzahl, modus, &mut self.zufall) {
+            self.anhoeren_variante_mit(ziel, v, extra);
+        }
+    }
+
+    /// Indizes der Sounds, die beim Zufalls-Sound mitmachen.
+    fn zufall_kandidaten(&self) -> Vec<usize> {
+        self.e
+            .sounds
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.ist_zufall() && s.im_zufall)
+            .map(|(i, _)| i)
+            .collect()
     }
 
     fn anhoeren_variante(&mut self, idx: usize, v: usize) {
+        self.anhoeren_variante_mit(idx, v, 1.0);
+    }
+
+    fn anhoeren_variante_mit(&mut self, idx: usize, v: usize, extra: f32) {
         let Some(s) = self.e.sounds.get(idx) else { return };
         let Some(q) = s.quellen.get(v).cloned() else { return };
-        let pegel = s.pegel;
+        let pegel = s.pegel * extra;
         let Some(k) = self.klang(&q) else {
             self.melden("Diese Sounddatei fehlt oder ist kaputt.", true);
             return;
@@ -363,6 +404,7 @@ impl App {
     fn sound_karte(&mut self, ui: &mut egui::Ui, idx: usize) {
         let (farbe, hell) = farben(idx);
         let quellen = self.e.sounds[idx].quellen.clone();
+        let ist_zufall = self.e.sounds[idx].ist_zufall();
         let fehlen: Vec<bool> = quellen.iter().map(|q| self.klang(q).is_none()).collect();
         let mut aktion: Option<Aktion> = None;
 
@@ -380,31 +422,71 @@ impl App {
                 )
                 .on_hover_text("Klick zum Umbenennen");
             });
-            // Sounddateien (Varianten)
-            if quellen.len() > 1 {
+            if ist_zufall {
+                // Zufalls-Sound: welche Sounds machen mit?
                 ui.label(
-                    RichText::new(format!("Zufällig einer von {} Sounds:", quellen.len()))
+                    RichText::new("🎲 Spielt bei seiner Taste einen deiner anderen Sounds. Diese machen mit:")
                         .size(14.0)
                         .color(GRAU),
                 );
-            }
-            for (v, q) in quellen.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    let text = if fehlen[v] {
-                        RichText::new(format!("{} – Datei fehlt!", Self::quelle_text(q))).color(ROT)
-                    } else {
-                        RichText::new(Self::quelle_text(q)).color(GRAU)
-                    };
-                    ui.add(egui::Label::new(text.size(14.0)).truncate());
-                    if quellen.len() > 1 {
-                        if ui.small_button("▶").on_hover_text("Diese Variante anhören").clicked() {
-                            aktion = Some(Aktion::VarianteAnhoeren(v));
-                        }
-                        if ui.small_button("×").on_hover_text("Diese Variante entfernen").clicked() {
-                            aktion = Some(Aktion::VarianteWeg(v));
+                let andere: Vec<(usize, String, bool)> = self
+                    .e
+                    .sounds
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| !t.ist_zufall())
+                    .map(|(j, t)| (j, t.name.clone(), t.im_zufall))
+                    .collect();
+                if andere.is_empty() {
+                    ui.label(RichText::new("Du hast noch keine anderen Sounds.").italics().color(GRAU));
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for (j, name, an) in andere {
+                        let mut an_neu = an;
+                        let anzeige = if name.trim().is_empty() { format!("Sound {}", j + 1) } else { name };
+                        if ui.checkbox(&mut an_neu, anzeige).changed() {
+                            aktion = Some(Aktion::ImZufall(j, an_neu));
                         }
                     }
                 });
+            } else {
+                // Sounddateien (Varianten)
+                for (v, q) in quellen.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        let text = if fehlen[v] {
+                            RichText::new(format!("{} – Datei fehlt!", Self::quelle_text(q))).color(ROT)
+                        } else {
+                            RichText::new(Self::quelle_text(q)).color(GRAU)
+                        };
+                        ui.add(egui::Label::new(text.size(14.0)).truncate());
+                        if quellen.len() > 1 {
+                            if ui.small_button("▶").on_hover_text("Diese Variante anhören").clicked() {
+                                aktion = Some(Aktion::VarianteAnhoeren(v));
+                            }
+                            if ui.small_button("×").on_hover_text("Diese Variante entfernen").clicked() {
+                                aktion = Some(Aktion::VarianteWeg(v));
+                            }
+                        }
+                    });
+                }
+            }
+
+            // Reihenfolge (bei mehreren Varianten bzw. beim Zufalls-Sound)
+            if ist_zufall || quellen.len() > 1 {
+                let modus = self.e.sounds[idx].modus;
+                ui.horizontal(|ui| {
+                    ui.label(if ist_zufall { "Reihenfolge der Sounds" } else { "Reihenfolge der Varianten" });
+                    egui::ComboBox::from_id_salt(("modus", idx))
+                        .selected_text(modus.name())
+                        .show_ui(ui, |ui| {
+                            for m in Modus::ALLE {
+                                if ui.selectable_label(m == modus, m.name()).on_hover_text(m.erklaerung()).clicked() {
+                                    aktion = Some(Aktion::Modus(m));
+                                }
+                            }
+                        });
+                });
+                ui.label(RichText::new(modus.erklaerung()).size(13.0).color(GRAU));
             }
 
             // Tasten als Chips
@@ -544,6 +626,7 @@ impl App {
                     if knopf(ui, "▶ Anhören", KARTE).clicked() {
                         aktion = Some(Aktion::Anhoeren);
                     }
+                    if !ist_zufall {
                     ui.menu_button(RichText::new("+ Variante …").strong().color(TINTE), |ui| {
                         ui.label(RichText::new("Mehrere Varianten = zufällig eine davon").size(13.0).color(GRAU));
                         if ui.button("Eigene Datei (WAV/MP3) …").clicked() {
@@ -558,7 +641,8 @@ impl App {
                         }
                     })
                     .response
-                    .on_hover_text("Weitere Sounddatei hinzufügen – dann kommt bei jedem Drücken zufällig eine");
+                    .on_hover_text("Weitere Sounddatei hinzufügen – dann kommt bei jedem Drücken eine davon");
+                    }
                     if knopf(ui, "Löschen", KARTE).on_hover_text("Diesen Sound entfernen").clicked() {
                         aktion = Some(Aktion::LoeschenFragen);
                     }
@@ -595,6 +679,12 @@ impl App {
                 self.kombi_ziel = Some(KombiZiel::Sound(idx));
             }
             Some(Aktion::KombiAbbrechen) => self.kombi_ziel = None,
+            Some(Aktion::Modus(m)) => self.e.sounds[idx].modus = m,
+            Some(Aktion::ImZufall(j, an)) => {
+                if let Some(t) = self.e.sounds.get_mut(j) {
+                    t.im_zufall = an;
+                }
+            }
             Some(Aktion::LoeschenFragen) => self.loeschen_frage = Some(idx),
             Some(Aktion::LoeschenAbbrechen) => self.loeschen_frage = None,
             Some(Aktion::Loeschen) => self.sound_loeschen(idx),
@@ -605,6 +695,7 @@ impl App {
     fn neuer_sound_karte(&mut self, ui: &mut egui::Ui) {
         let mut eingebaut: Option<Eingebaut> = None;
         let mut datei = false;
+        let mut zufall_sound = false;
         egui::Frame::none()
             .stroke(Stroke::new(2.0_f32, LINIE))
             .rounding(Rounding::same(16.0))
@@ -625,6 +716,12 @@ impl App {
                             }
                         }
                     });
+                    if knopf(ui, "🎲 + Zufalls-Sound", KARTE)
+                        .on_hover_text("Ein Sound, der bei seiner Taste zufällig einen deiner anderen Sounds spielt")
+                        .clicked()
+                    {
+                        zufall_sound = true;
+                    }
                 });
             });
         ui.add_space(14.0);
@@ -633,6 +730,9 @@ impl App {
         }
         if let Some(e) = eingebaut {
             self.sound_anhaengen(SoundEintrag::neu(e.name(), Quelle::Eingebaut(e)));
+        }
+        if zufall_sound {
+            self.sound_anhaengen(SoundEintrag::neu_zufall());
         }
     }
 
@@ -997,6 +1097,8 @@ enum Aktion {
     VarianteWeg(usize),
     Kombi,
     KombiAbbrechen,
+    Modus(Modus),
+    ImZufall(usize, bool),
     LoeschenFragen,
     LoeschenAbbrechen,
     Loeschen,

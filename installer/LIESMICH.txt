@@ -76,16 +76,25 @@ Desktop).
                             drückst (0 = immer)
       Anhören               spielt den Sound ab
       + Variante …          weitere Datei für denselben Sound.
-                            Hat ein Sound mehrere Varianten,
-                            kommt bei jedem Drücken zufällig
-                            eine davon. Mit x entfernst du eine
-                            Variante, mit dem Pfeil hörst du sie.
+                            Mit x entfernst du eine Variante,
+                            mit dem Pfeil hörst du sie an.
+      Reihenfolge der Varianten (ab 2 Varianten):
+         Zufällig          jedes Mal zufällig, aber nie
+                           zweimal hintereinander dieselbe
+         Der Reihe nach    immer schön nacheinander
+         Gemischt          jede Variante einmal in zufälliger
+                           Reihenfolge, dann wird neu gemischt
       Löschen               entfernt den Sound (mit Nachfrage)
 
    Neuer Sound
       + Eigene Datei (WAV/MP3) …  eine Sounddatei vom PC
       + Eingebauter Sound …       Ente, "Kann es sein …" oder
                                   Synth-Quak
+      + Zufalls-Sound             spielt bei seiner Taste einen
+                                  deiner ANDEREN Sounds. Du hakst
+                                  an, welche Sounds mitmachen, und
+                                  wählst die Reihenfolge (Zufällig,
+                                  Der Reihe nach oder Gemischt).
       Nach dem Hinzufügen läuft direkt die Aufnahme: drück die
       Tasten für den neuen Sound und klick auf "Fertig".
 

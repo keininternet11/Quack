@@ -13,6 +13,7 @@
 // Unter Windows ohne schwarzes Konsolenfenster starten
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod auswahl;
 mod bild;
 mod einstellungen;
 mod gui;
@@ -31,6 +32,7 @@ use std::time::{Duration, Instant};
 
 use rodio::OutputStream;
 
+use auswahl::{Auswahl, Zufall};
 use einstellungen::{Eingebaut, Einstellungen, Kombi, Quelle, SoundEintrag};
 use klang::Klang;
 use system::Befehl;
@@ -139,7 +141,7 @@ fn quaken_lassen(
             .iter()
             .map(|s| {
                 let mut v: Vec<Klang> = s.quellen.iter().filter_map(Klang::laden).collect();
-                if v.is_empty() {
+                if v.is_empty() && !s.ist_zufall() {
                     v.push(Klang::eingebaut(Eingebaut::Ente));
                 }
                 v
@@ -181,7 +183,9 @@ fn quaken_lassen(
     // Welche Tasten gerade gedrückt gehalten werden (für Tastenkombis)
     let mut gehalten: HashSet<String> = HashSet::new();
     let mut zufall = Zufall::neu();
-    let mut zuletzt_variante: Vec<Option<usize>> = vec![None; aktuell.sounds.len()];
+    // Pro Sound: welche Variante als Nächstes – und beim Zufalls-Sound: welcher Sound
+    let mut varianten_auswahl: Vec<Auswahl> = vec![Auswahl::default(); aktuell.sounds.len()];
+    let mut sound_auswahl: Vec<Auswahl> = vec![Auswahl::default(); aktuell.sounds.len()];
 
     let umschalten = |pausiert: &AtomicBool| {
         let jetzt_pausiert = !pausiert.load(Ordering::SeqCst);
@@ -225,15 +229,29 @@ fn quaken_lassen(
                             let s = &aktuell.sounds[i];
                             let frei = zuletzt_gespielt[i]
                                 .map_or(true, |t| t.elapsed().as_secs_f32() >= s.wartezeit);
-                            if let (true, Some(varianten)) = (frei, klaenge.get(i)) {
-                                // Zufällige Variante – möglichst nicht zweimal dieselbe hintereinander
-                                let mut v = zufall.bis(varianten.len());
-                                if varianten.len() > 1 && Some(v) == zuletzt_variante[i] {
-                                    v = (v + 1 + zufall.bis(varianten.len() - 1)) % varianten.len();
+                            // Zufalls-Sound: erst einen der mitmachenden Sounds auswählen
+                            let ziel = if !frei {
+                                None
+                            } else if s.ist_zufall() {
+                                let kandidaten: Vec<usize> = aktuell
+                                    .sounds
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(j, t)| !t.ist_zufall() && t.im_zufall && !klaenge[*j].is_empty())
+                                    .map(|(j, _)| j)
+                                    .collect();
+                                sound_auswahl[i]
+                                    .naechste(kandidaten.len(), s.modus, &mut zufall)
+                                    .map(|k| (kandidaten[k], s.pegel))
+                            } else {
+                                Some((i, 1.0))
+                            };
+                            if let Some((j, extra)) = ziel {
+                                let t = &aktuell.sounds[j];
+                                if let Some(v) = varianten_auswahl[j].naechste(klaenge[j].len(), t.modus, &mut zufall) {
+                                    klaenge[j][v].abspielen(&handle, aktuell.lautstaerke * t.pegel * extra);
+                                    zuletzt_gespielt[i] = Some(Instant::now());
                                 }
-                                varianten[v].abspielen(&handle, aktuell.lautstaerke * s.pegel);
-                                zuletzt_gespielt[i] = Some(Instant::now());
-                                zuletzt_variante[i] = Some(v);
                             }
                         }
                     }
@@ -261,7 +279,8 @@ fn quaken_lassen(
                     ueberschreiben(&mut neu);
                     klaenge = lade(&neu);
                     zuletzt_gespielt = vec![None; neu.sounds.len()];
-                    zuletzt_variante = vec![None; neu.sounds.len()];
+                    varianten_auswahl = vec![Auswahl::default(); neu.sounds.len()];
+                    sound_auswahl = vec![Auswahl::default(); neu.sounds.len()];
                     aktuell = neu;
                 }
             }
@@ -269,22 +288,3 @@ fn quaken_lassen(
     }
 }
 
-/// Kleiner Zufallsgenerator (xorshift) – reicht völlig, um einen Sound auszuwürfeln.
-struct Zufall(u64);
-
-impl Zufall {
-    fn neu() -> Zufall {
-        let t = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x9E37_79B9_7F4A_7C15);
-        Zufall(t | 1)
-    }
-    /// Zahl von 0 bis n-1 (n >= 1)
-    fn bis(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % n.max(1) as u64) as usize
-    }
-}

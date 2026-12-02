@@ -30,7 +30,8 @@ Oder unter **[Releases](https://github.com/keininternet11/Quack/releases/latest)
 - **Ente in der Taskleiste:** Rechtsklick zum Öffnen, Pausieren oder Beenden; grau = pausiert
 - **Lautstärke und Wartezeit pro Sound:** lange Clips überlagern sich nicht mehr
 - **Tastenkombis als Auslöser:** z. B. Strg + Z spielt einen eigenen Sound
-- **Zufalls-Sounds:** mehrere Varianten pro Sound, bei jedem Drücken kommt zufällig eine
+- **Varianten:** mehrere Dateien pro Sound – zufällig, der Reihe nach oder gemischt (jede einmal)
+- **🎲 Zufalls-Sound:** spielt bei seiner Taste einen deiner anderen Sounds – du wählst, welche mitmachen
 - **Update-Hinweis:** das Fenster sagt Bescheid, wenn es eine neue Version gibt
 - **Lautstärkeregler** und **Autostart** mit Windows (unsichtbar im Hintergrund)
 - Änderungen gelten sofort, ohne Neustart
