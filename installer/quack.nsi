@@ -7,7 +7,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !define APPNAME "Quack"
-!define VERSION "2.2.0"
+!define VERSION "2.3.0"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -184,6 +184,7 @@ Section "Uninstall"
   Delete "$APPDATA\Quack\sound2.wav"
   Delete "$APPDATA\Quack\sound2.mp3"
   RMDir /r "$APPDATA\Quack\sounds"
+  Delete "$APPDATA\Quack\statistik.txt"
   RMDir "$APPDATA\Quack"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
   DeleteRegKey HKCU "${UNINSTKEY}"

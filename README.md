@@ -20,22 +20,18 @@ Oder unter **[Releases](https://github.com/keininternet11/Quack/releases/latest)
 
 ## ✨ Was Quack kann
 
-- **Quack-Fenster:** Starten und Stoppen, Tasten verwalten, Sounds und Lautstärke, alles mit Knöpfen
-- **Tasten aufnehmen:** Klick auf „+ Tasten aufnehmen“ und drück die Tasten, fertig
-- **Beliebig viele Sounds:** hinzufügen, umbenennen, löschen, jeder mit eigenen Tasten und eigener Farbe
-- **Eigene Sounds:** WAV oder MP3 vom PC, dazu eingebaut: Ente, „Kann es sein …“, Synth-Quak
-- Ein Sound kann auch bei **allen anderen Tasten** kommen
-- **Speichern-Knopf:** Änderungen gelten sofort, ohne Neustart
-- **Pausieren per Tastenkombi** (Standard Strg + Alt + Q, änderbar) – mit kurzem Hinweiston
-- **Ente in der Taskleiste:** Rechtsklick zum Öffnen, Pausieren oder Beenden; grau = pausiert
-- **Lautstärke und Wartezeit pro Sound:** lange Clips überlagern sich nicht mehr
-- **Tastenkombis als Auslöser:** z. B. Strg + Z spielt einen eigenen Sound
-- **Varianten:** mehrere Dateien pro Sound – zufällig, der Reihe nach oder gemischt (jede einmal)
-- **🎲 Zufalls-Sound:** spielt bei seiner Taste einen deiner anderen Sounds – du wählst, welche mitmachen
-- **Update-Hinweis:** das Fenster sagt Bescheid, wenn es eine neue Version gibt
-- **Lautstärkeregler** und **Autostart** mit Windows (unsichtbar im Hintergrund)
-- Änderungen gelten sofort, ohne Neustart
-- Installation ohne Admin-Rechte, Deinstallation über die Windows-Einstellungen
+- **Quack-Fenster:** Starten, Stoppen, Pausieren und alle Einstellungen mit Knöpfen, gespeichert wird per Knopf (Strg+S)
+- **Beliebig viele Sounds:** jeder mit eigenen Tasten, Tastenkombis (z. B. Strg + Z), Farbe, Lautstärke, Wartezeit und Tonhöhen-Variation
+- **Varianten:** mehrere Dateien pro Sound, zufällig, der Reihe nach oder gemischt
+- **🎲 Zufalls-Sound:** spielt einen deiner anderen Sounds
+- **Mikrofon-Aufnahme:** eigene Sounds aufnehmen, die Stille wird automatisch abgeschnitten
+- **Sound-Schnitt:** Wellenform mit Griffen für Anfang und Ende
+- **Profile:** z. B. „Gaming“ und „Stream“, Wechsel per Strg + Alt + W oder über die Taskleiste
+- **Soundboard:** große Knöpfe zum Abspielen, auf Wunsch immer im Vordergrund
+- **Sound-Pakete (.quackpack):** Profile mit allen Sounds exportieren und importieren
+- **Statistik:** heute, insgesamt, meistgedrückte Tasten und Sounds
+- **Pausieren per Tastenkombi** (Strg + Alt + Q) und eine **Ente in der Taskleiste**
+- **Autostart**, **Update-Hinweis**, Installation ohne Admin-Rechte
 
 ## 🎮 Benutzen
 
