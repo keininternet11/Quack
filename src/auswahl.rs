@@ -14,6 +14,11 @@ impl Zufall {
         Zufall(t | 1)
     }
 
+    /// Kommazahl von -1.0 bis 1.0
+    pub fn plus_minus_eins(&mut self) -> f32 {
+        self.bis(20_001) as f32 / 10_000.0 - 1.0
+    }
+
     /// Zahl von 0 bis n-1 (n >= 1)
     pub fn bis(&mut self, n: usize) -> usize {
         self.0 ^= self.0 << 13;

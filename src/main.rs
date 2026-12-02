@@ -14,10 +14,14 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod auswahl;
+mod aufnahme;
+mod bearbeitung;
 mod bild;
 mod einstellungen;
 mod gui;
 mod klang;
+mod paket;
+mod statistik;
 mod system;
 mod tastatur;
 #[cfg(any(windows, target_os = "linux"))]
@@ -27,7 +31,7 @@ mod update;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rodio::OutputStream;
@@ -161,9 +165,10 @@ fn quaken_lassen(
     }
 
     // Taskleisten-Symbol (nur Windows, nur im Hintergrund-Betrieb)
+    let profil_anzeige = Arc::new(Mutex::new(profil_text(&aktuell)));
     #[cfg(windows)]
     if hintergrund {
-        tray::starten(befehl_tx.clone(), pausiert.clone());
+        tray::starten(befehl_tx.clone(), pausiert.clone(), profil_anzeige.clone());
     }
 
     if learn {
@@ -193,6 +198,12 @@ fn quaken_lassen(
         klang::piep(!jetzt_pausiert).abspielen(&handle, 0.8);
     };
 
+    // Statistik: wird alle paar Sekunden gespeichert, wenn sich etwas getan hat
+    let mut statistik = statistik::Statistik::laden();
+    let mut statistik_geaendert = false;
+    let mut statistik_gespeichert = Instant::now();
+    let mut profil_wechsel_angefragt = false;
+
     loop {
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(ev) => {
@@ -208,11 +219,12 @@ fn quaken_lassen(
                         .filter_map(|t| Kombi::zusatz_von(t))
                         .map(String::from)
                         .collect();
-                    // Pause-Tastenkombi?
-                    let kombi_getroffen =
-                        aktuell.pause_kombi.as_ref().map_or(false, |k| k.taste == name && k.zusatz == zusatz);
-                    if kombi_getroffen && !learn {
+                    // Pause- oder Profil-Tastenkombi?
+                    let trifft = |k: &Option<Kombi>| k.as_ref().map_or(false, |k| k.taste == name && k.zusatz == zusatz);
+                    if trifft(&aktuell.pause_kombi) && !learn {
                         umschalten(&pausiert);
+                    } else if trifft(&aktuell.profil_kombi) && nutzt_config && !learn {
+                        profil_wechsel_angefragt = true;
                     } else if learn {
                         println!("Taste: {name}");
                         if let Some(k) = klaenge.first().and_then(|v| v.first()) {
@@ -249,8 +261,12 @@ fn quaken_lassen(
                             if let Some((j, extra)) = ziel {
                                 let t = &aktuell.sounds[j];
                                 if let Some(v) = varianten_auswahl[j].naechste(klaenge[j].len(), t.modus, &mut zufall) {
-                                    klaenge[j][v].abspielen(&handle, aktuell.lautstaerke * t.pegel * extra);
+                                    // Tonhöhe leicht variieren, damit es nicht "roboterhaft" klingt
+                                    let tempo = 1.0 + t.tonhoehe * zufall.plus_minus_eins();
+                                    klaenge[j][v].abspielen_mit(&handle, aktuell.lautstaerke * t.pegel * extra, tempo);
                                     zuletzt_gespielt[i] = Some(Instant::now());
+                                    statistik.zaehlen(&name, &t.name);
+                                    statistik_geaendert = true;
                                 }
                             }
                         }
@@ -265,8 +281,39 @@ fn quaken_lassen(
         while let Ok(b) = befehl_rx.try_recv() {
             match b {
                 Befehl::PauseUmschalten => umschalten(&pausiert),
-                Befehl::Beenden => std::process::exit(0),
+                Befehl::NaechstesProfil => profil_wechsel_angefragt = nutzt_config,
+                Befehl::StatistikZuruecksetzen => {
+                    statistik::Statistik::zuruecksetzen();
+                    statistik = statistik::Statistik::laden();
+                    statistik_geaendert = false;
+                }
+                Befehl::Beenden => {
+                    if statistik_geaendert {
+                        statistik.speichern();
+                    }
+                    std::process::exit(0)
+                }
             }
+        }
+
+        // Nächstes Profil: aus der Datei laden, umschalten, speichern (das Fenster sieht es dann auch)
+        if profil_wechsel_angefragt {
+            profil_wechsel_angefragt = false;
+            if let Some(mut e) = einstellungen::laden() {
+                if e.profile.len() > 1 {
+                    e.naechstes_profil();
+                    if einstellungen::speichern(&e).is_ok() {
+                        klang::piep(true).abspielen(&handle, 0.8);
+                        letzter_check = Instant::now() - Duration::from_secs(1); // gleich neu laden
+                    }
+                }
+            }
+        }
+
+        if statistik_geaendert && statistik_gespeichert.elapsed() >= Duration::from_secs(5) {
+            statistik.speichern();
+            statistik_geaendert = false;
+            statistik_gespeichert = Instant::now();
         }
 
         // Einstellungen geändert (z. B. im Quack-Fenster)? -> sofort übernehmen
@@ -281,6 +328,7 @@ fn quaken_lassen(
                     zuletzt_gespielt = vec![None; neu.sounds.len()];
                     varianten_auswahl = vec![Auswahl::default(); neu.sounds.len()];
                     sound_auswahl = vec![Auswahl::default(); neu.sounds.len()];
+                    *profil_anzeige.lock().unwrap() = profil_text(&neu);
                     aktuell = neu;
                 }
             }
@@ -288,3 +336,7 @@ fn quaken_lassen(
     }
 }
 
+/// Für die Taskleiste: Name des aktiven Profils (leer, wenn es nur eins gibt).
+fn profil_text(e: &Einstellungen) -> String {
+    if e.profile.len() > 1 { e.profil_name().to_string() } else { String::new() }
+}

@@ -5,7 +5,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -15,9 +15,9 @@ use crate::bild;
 use crate::system::{self, Befehl};
 
 /// Startet das Taskleisten-Symbol in einem eigenen Thread.
-pub fn starten(befehle: Sender<Befehl>, pausiert: Arc<AtomicBool>) {
+pub fn starten(befehle: Sender<Befehl>, pausiert: Arc<AtomicBool>, profil: Arc<Mutex<String>>) {
     std::thread::spawn(move || {
-        if let Err(e) = laufen(befehle, pausiert) {
+        if let Err(e) = laufen(befehle, pausiert, profil) {
             eprintln!("Taskleisten-Symbol geht nicht: {e}");
         }
     });
@@ -27,12 +27,21 @@ fn icon(grau: bool) -> Result<Icon, Box<dyn std::error::Error>> {
     Ok(Icon::from_rgba(bild::ente_rgba(32, grau), 32, 32)?)
 }
 
-fn laufen(befehle: Sender<Befehl>, pausiert: Arc<AtomicBool>) -> Result<(), Box<dyn std::error::Error>> {
+fn laufen(
+    befehle: Sender<Befehl>,
+    pausiert: Arc<AtomicBool>,
+    profil: Arc<Mutex<String>>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let profil_text = |p: &str| {
+        if p.is_empty() { "Profil wechseln".to_string() } else { format!("Profil wechseln (jetzt: {p})") }
+    };
+    let mut profil_vorher = profil.lock().map(|p| p.clone()).unwrap_or_default();
     let oeffnen = MenuItem::new("Quack-Fenster öffnen", true, None);
     let pause = MenuItem::new("Pausieren", true, None);
+    let profil_punkt = MenuItem::new(profil_text(&profil_vorher), !profil_vorher.is_empty(), None);
     let beenden = MenuItem::new("Quack beenden", true, None);
     let menu = Menu::new();
-    menu.append_items(&[&oeffnen, &pause, &PredefinedMenuItem::separator(), &beenden])?;
+    menu.append_items(&[&oeffnen, &pause, &profil_punkt, &PredefinedMenuItem::separator(), &beenden])?;
 
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
@@ -49,9 +58,18 @@ fn laufen(befehle: Sender<Befehl>, pausiert: Arc<AtomicBool>) -> Result<(), Box<
                 system::fenster_oeffnen();
             } else if ev.id == *pause.id() {
                 let _ = befehle.send(Befehl::PauseUmschalten);
+            } else if ev.id == *profil_punkt.id() {
+                let _ = befehle.send(Befehl::NaechstesProfil);
             } else if ev.id == *beenden.id() {
                 let _ = befehle.send(Befehl::Beenden);
             }
+        }
+
+        let jetzt = profil.lock().map(|p| p.clone()).unwrap_or_default();
+        if jetzt != profil_vorher {
+            profil_punkt.set_text(profil_text(&jetzt));
+            profil_punkt.set_enabled(!jetzt.is_empty());
+            profil_vorher = jetzt;
         }
 
         let p = pausiert.load(Ordering::SeqCst);

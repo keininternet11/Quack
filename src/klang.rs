@@ -41,16 +41,21 @@ impl Klang {
     }
 
     pub fn abspielen(&self, handle: &OutputStreamHandle, lautstaerke: f32) {
+        self.abspielen_mit(handle, lautstaerke, 1.0);
+    }
+
+    /// Mit Tempo/Tonhöhe: 1.0 = normal, 1.1 = 10 % höher (und etwas schneller).
+    pub fn abspielen_mit(&self, handle: &OutputStreamHandle, lautstaerke: f32, tempo: f32) {
         match self {
             Klang::Datei(bytes) => match Decoder::new(Cursor::new(bytes.as_ref().clone())) {
                 Ok(src) => {
-                    let _ = handle.play_raw(src.convert_samples::<f32>().amplify(lautstaerke));
+                    let _ = handle.play_raw(src.convert_samples::<f32>().amplify(lautstaerke).speed(tempo));
                 }
                 Err(e) => eprintln!("Sounddatei kaputt: {e}"),
             },
             Klang::Synth(samples) => {
                 let buf = SamplesBuffer::new(1, SAMPLE_RATE, samples.as_ref().clone());
-                let _ = handle.play_raw(buf.amplify(lautstaerke));
+                let _ = handle.play_raw(buf.amplify(lautstaerke).speed(tempo));
             }
         }
     }

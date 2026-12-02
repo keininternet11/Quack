@@ -12,10 +12,14 @@ pub const SPERR_PORT: u16 = 47_831;
 const STOPP_NACHRICHT: &[u8] = b"quack-stopp";
 const PAUSE_NACHRICHT: &[u8] = b"quack-pause";
 const STATUS_NACHRICHT: &[u8] = b"quack-status";
+const PROFIL_NACHRICHT: &[u8] = b"quack-profil";
+const STAT_RESET_NACHRICHT: &[u8] = b"quack-stat-reset";
 
 /// Befehle an den laufenden Quak-Motor.
 pub enum Befehl {
     PauseUmschalten,
+    NaechstesProfil,
+    StatistikZuruecksetzen,
     Beenden,
 }
 
@@ -53,6 +57,12 @@ pub fn sperre_holen(befehle: Sender<Befehl>, pausiert: Arc<AtomicBool>) -> Optio
                         PAUSE_NACHRICHT => {
                             let _ = befehle.send(Befehl::PauseUmschalten);
                         }
+                        PROFIL_NACHRICHT => {
+                            let _ = befehle.send(Befehl::NaechstesProfil);
+                        }
+                        STAT_RESET_NACHRICHT => {
+                            let _ = befehle.send(Befehl::StatistikZuruecksetzen);
+                        }
                         STATUS_NACHRICHT => {
                             let antwort: &[u8] = if pausiert.load(Ordering::SeqCst) { b"pausiert" } else { b"aktiv" };
                             let _ = lauscher.send_to(antwort, absender);
@@ -82,6 +92,20 @@ pub fn stoppen() {
 /// Pausiert ein laufendes Quack bzw. setzt es fort.
 pub fn pause_umschalten() {
     let _ = senden(PAUSE_NACHRICHT);
+}
+
+/// Setzt die Statistik zurück (über ein laufendes Quack, sonst direkt).
+pub fn statistik_zuruecksetzen() {
+    if status() == Status::Aus {
+        crate::statistik::Statistik::zuruecksetzen();
+    } else {
+        let _ = senden(STAT_RESET_NACHRICHT);
+    }
+}
+
+#[allow(dead_code)]
+pub fn naechstes_profil() {
+    let _ = senden(PROFIL_NACHRICHT);
 }
 
 /// Fragt den laufenden Quak-Motor, wie es ihm geht.

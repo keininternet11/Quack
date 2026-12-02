@@ -1,11 +1,15 @@
 [package]
 name = "quack"
-version = "2.2.0"
+version = "2.3.0"
 edition = "2021"
 
 [dependencies]
 rodio = { version = "0.19", default-features = false, features = ["wav", "mp3"] }
 eframe = "=0.29.1"
+# Mikrofon-Aufnahme, WAV schreiben, Sound-Pakete (.quackpack = zip)
+cpal = "0.15"
+hound = "3.5"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 # Update-Prüfung auf GitHub
 ureq = { version = "2", default-features = false, features = ["tls"] }
 

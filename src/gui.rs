@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, pos2, vec2, Color32, RichText, Rounding, Sense, Stroke};
 use rodio::{OutputStream, OutputStreamHandle};
 
+mod seiten;
+mod werkzeuge;
+
 use crate::auswahl::{Auswahl, Zufall};
 use crate::einstellungen::{self, Eingebaut, Einstellungen, Kombi, Modus, Quelle, SoundEintrag};
 use crate::klang::{self, Klang};
@@ -56,6 +59,17 @@ struct App {
     /// Wartet das Fenster gerade auf eine Tastenkombi (für Pause oder einen Sound)?
     kombi_ziel: Option<KombiZiel>,
     /// Beim Anhören dieselbe Reihenfolge wie Quack selbst (Zufall, Reihe, Gemischt)
+    seite: Seite,
+    statistik: Option<(Instant, crate::statistik::Statistik)>,
+    stat_reset_frage: bool,
+    profil_loeschen_frage: bool,
+    /// Änderungszeit der Einstellungsdatei (um Profilwechsel per Tastenkombi mitzubekommen)
+    datei_zeit: Option<std::time::SystemTime>,
+    datei_pruefen_ab: Instant,
+    aufnahme_fenster: Option<werkzeuge::AufnahmeFenster>,
+    schnitt: Option<werkzeuge::Schnitt>,
+    mikrofon: Option<String>,
+    immer_oben: bool,
     vorschau_varianten: Vec<Auswahl>,
     vorschau_sounds: Vec<Auswahl>,
     zufall: Zufall,
@@ -94,6 +108,16 @@ impl App {
             schliessen_ok: false,
             status: system::status(),
             kombi_ziel: None,
+            seite: Seite::Einstellungen,
+            statistik: None,
+            stat_reset_frage: false,
+            profil_loeschen_frage: false,
+            datei_zeit: einstellungen::zeit(),
+            datei_pruefen_ab: Instant::now(),
+            aufnahme_fenster: None,
+            schnitt: None,
+            mikrofon: None,
+            immer_oben: false,
             vorschau_varianten: Vec::new(),
             vorschau_sounds: Vec::new(),
             zufall: Zufall::neu(),
@@ -129,6 +153,7 @@ impl App {
             return;
         }
         self.gespeichert = self.e.clone();
+        self.datei_zeit = einstellungen::zeit();
         let lief = self.status != Status::Aus;
         std::thread::spawn(system::neu_starten);
         self.status = Status::Aktiv;
@@ -182,6 +207,19 @@ impl App {
         let (anzahl, modus) = (s.quellen.len(), s.modus);
         if let Some(v) = self.vorschau_varianten[ziel].naechste(anzahl, modus, &mut self.zufall) {
             self.anhoeren_variante_mit(ziel, v, extra);
+        }
+    }
+
+    /// Spielt bearbeitete Samples ab (Aufnahme, Schnitt-Vorschau).
+    fn samples_abspielen(&mut self, s: &crate::bearbeitung::Samples) {
+        use rodio::Source;
+        match &self.audio {
+            Some((_, handle)) => {
+                let buf = rodio::buffer::SamplesBuffer::new(1, s.rate, s.daten.clone());
+                let _ = handle.play_raw(buf.amplify(self.e.lautstaerke));
+                self.hops = Some(Instant::now());
+            }
+            None => self.melden("Kein Lautsprecher gefunden.", true),
         }
     }
 
@@ -459,6 +497,9 @@ impl App {
                             RichText::new(Self::quelle_text(q)).color(GRAU)
                         };
                         ui.add(egui::Label::new(text.size(14.0)).truncate());
+                        if !fehlen[v] && ui.small_button("✂").on_hover_text("Zuschneiden: Anfang und Ende festlegen").clicked() {
+                            aktion = Some(Aktion::Schneiden(v));
+                        }
                         if quellen.len() > 1 {
                             if ui.small_button("▶").on_hover_text("Diese Variante anhören").clicked() {
                                 aktion = Some(Aktion::VarianteAnhoeren(v));
@@ -607,6 +648,24 @@ impl App {
                     "So lange kommt der Sound nach dem Abspielen nicht nochmal – auch wenn du die Taste öfter drückst. 0 = immer.",
                 );
                 ui.end_row();
+
+                if !s.ist_zufall() {
+                    ui.label("Tonhöhe variieren");
+                    let mut prozent = (s.tonhoehe * 100.0).round();
+                    ui.spacing_mut().slider_width = (ui.available_width() - 80.0).max(100.0);
+                    let antwort = ui
+                        .add(egui::Slider::new(&mut prozent, 0.0..=30.0).prefix("± ").suffix(" %").integer())
+                        .on_hover_text(
+                            "Jedes Abspielen klingt ein bisschen höher oder tiefer – dadurch wirkt es weniger roboterhaft. 0 = immer gleich.",
+                        );
+                    if antwort.changed() {
+                        s.tonhoehe = prozent / 100.0;
+                    }
+                    if antwort.drag_stopped() || (antwort.changed() && !antwort.dragged()) {
+                        aktion = Some(Aktion::Anhoeren);
+                    }
+                    ui.end_row();
+                }
             });
 
             ui.add_space(4.0);
@@ -631,6 +690,10 @@ impl App {
                         ui.label(RichText::new("Mehrere Varianten = zufällig eine davon").size(13.0).color(GRAU));
                         if ui.button("Eigene Datei (WAV/MP3) …").clicked() {
                             aktion = Some(Aktion::VarianteDatei);
+                            ui.close_menu();
+                        }
+                        if ui.button("Mit dem Mikrofon aufnehmen …").clicked() {
+                            aktion = Some(Aktion::VarianteAufnehmen);
                             ui.close_menu();
                         }
                         for e in Eingebaut::ALLE {
@@ -680,6 +743,8 @@ impl App {
             }
             Some(Aktion::KombiAbbrechen) => self.kombi_ziel = None,
             Some(Aktion::Modus(m)) => self.e.sounds[idx].modus = m,
+            Some(Aktion::Schneiden(v)) => self.schnitt_oeffnen(idx, v),
+            Some(Aktion::VarianteAufnehmen) => self.aufnahme_oeffnen(Some(idx)),
             Some(Aktion::ImZufall(j, an)) => {
                 if let Some(t) = self.e.sounds.get_mut(j) {
                     t.im_zufall = an;
@@ -696,6 +761,7 @@ impl App {
         let mut eingebaut: Option<Eingebaut> = None;
         let mut datei = false;
         let mut zufall_sound = false;
+        let mut aufnehmen = false;
         egui::Frame::none()
             .stroke(Stroke::new(2.0_f32, LINIE))
             .rounding(Rounding::same(16.0))
@@ -716,6 +782,12 @@ impl App {
                             }
                         }
                     });
+                    if knopf(ui, "+ Aufnehmen (Mikrofon)", KARTE)
+                        .on_hover_text("Einen eigenen Sound mit dem Mikrofon aufnehmen")
+                        .clicked()
+                    {
+                        aufnehmen = true;
+                    }
                     if knopf(ui, "🎲 + Zufalls-Sound", KARTE)
                         .on_hover_text("Ein Sound, der bei seiner Taste zufällig einen deiner anderen Sounds spielt")
                         .clicked()
@@ -733,6 +805,62 @@ impl App {
         }
         if zufall_sound {
             self.sound_anhaengen(SoundEintrag::neu_zufall());
+        }
+        if aufnehmen {
+            self.aufnahme_oeffnen(None);
+        }
+    }
+
+    /// Zeile für eine Tastenkombi (Pause oder Profilwechsel): an/aus, anzeigen, ändern.
+    fn kombi_zeile(&mut self, ui: &mut egui::Ui, ziel: KombiZiel, titel: &str, erklaerung: &str) {
+        ui.label(RichText::new(titel).strong().color(TINTE));
+        if self.kombi_ziel == Some(ziel) {
+            egui::Frame::none()
+                .fill(Color32::from_rgb(0xFF, 0xF1, 0xC2))
+                .stroke(Stroke::new(2.0_f32, GELB))
+                .rounding(Rounding::same(12.0))
+                .inner_margin(egui::Margin::same(12.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new("Drück jetzt die neue Tastenkombi, z. B. Strg + Alt + P. Mit Esc brichst du ab.")
+                            .color(TINTE),
+                    );
+                    if knopf(ui, "Abbrechen", KARTE).clicked() {
+                        self.kombi_ziel = None;
+                    }
+                });
+            return;
+        }
+        let (aktuell, standard) = match ziel {
+            KombiZiel::Profil => (self.e.profil_kombi.clone(), Kombi::profil_standard()),
+            _ => (self.e.pause_kombi.clone(), Kombi::standard()),
+        };
+        let mut neu: Option<Option<Kombi>> = None;
+        ui.horizontal_wrapped(|ui| {
+            let mut an = aktuell.is_some();
+            if ui.checkbox(&mut an, "An").on_hover_text("Tastenkombi an/aus").changed() {
+                neu = Some(if an { Some(standard.clone()) } else { None });
+            }
+            match &aktuell {
+                Some(k) => {
+                    chip(ui, &k.anzeige(), Color32::from_rgb(0xFF, 0xF1, 0xC2), false);
+                    if knopf(ui, "Ändern", KARTE).clicked() {
+                        self.kombi_ziel = Some(ziel);
+                        self.aufnahme = None;
+                    }
+                }
+                None => {
+                    ui.label(RichText::new("aus").color(GRAU));
+                }
+            }
+        });
+        ui.label(RichText::new(erklaerung).size(13.5).color(GRAU));
+        if let Some(n) = neu {
+            match ziel {
+                KombiZiel::Profil => self.e.profil_kombi = n,
+                _ => self.e.pause_kombi = n,
+            }
         }
     }
 
@@ -752,50 +880,20 @@ impl App {
                 }
             });
 
-            // Pause-Tastenkombi
             ui.add_space(4.0);
-            ui.label(RichText::new("Pausieren per Tastenkombi").strong().color(TINTE));
-            if self.kombi_ziel == Some(KombiZiel::Pause) {
-                egui::Frame::none()
-                    .fill(Color32::from_rgb(0xFF, 0xF1, 0xC2))
-                    .stroke(Stroke::new(2.0_f32, GELB))
-                    .rounding(Rounding::same(12.0))
-                    .inner_margin(egui::Margin::same(12.0))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(
-                            RichText::new("Drück jetzt die neue Tastenkombi, z. B. Strg + Alt + P. Mit Esc brichst du ab.")
-                                .color(TINTE),
-                        );
-                        if knopf(ui, "Abbrechen", KARTE).clicked() {
-                            self.kombi_ziel = None;
-                        }
-                    });
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    let mut an = self.e.pause_kombi.is_some();
-                    if ui.checkbox(&mut an, "An").on_hover_text("Tastenkombi an/aus").changed() {
-                        self.e.pause_kombi = if an { Some(Kombi::standard()) } else { None };
-                    }
-                    match &self.e.pause_kombi {
-                        Some(k) => {
-                            chip(ui, &k.anzeige(), Color32::from_rgb(0xFF, 0xF1, 0xC2), false);
-                            if knopf(ui, "Ändern", KARTE).clicked() {
-                                self.kombi_ziel = Some(KombiZiel::Pause);
-                                self.aufnahme = None;
-                            }
-                        }
-                        None => {
-                            ui.label(RichText::new("aus").color(GRAU));
-                        }
-                    }
-                });
-                ui.label(
-                    RichText::new("Schaltet Quack stumm und wieder an – überall, ohne das Fenster zu öffnen. Ein kurzer Ton sagt dir, ob Quack gerade an oder aus ist.")
-                        .size(13.5)
-                        .color(GRAU),
-                );
-            }
+            self.kombi_zeile(
+                ui,
+                KombiZiel::Pause,
+                "Pausieren per Tastenkombi",
+                "Schaltet Quack stumm und wieder an – überall, ohne das Fenster zu öffnen. Ein kurzer Ton sagt dir, ob Quack gerade an oder aus ist.",
+            );
+            ui.add_space(4.0);
+            self.kombi_zeile(
+                ui,
+                KombiZiel::Profil,
+                "Profil wechseln per Tastenkombi",
+                "Springt zum nächsten Profil – mit einem kurzen Ton. Geht auch über die Ente in der Taskleiste.",
+            );
 
             if system::AUTOSTART_MOEGLICH {
                 ui.add_space(4.0);
@@ -849,6 +947,28 @@ impl eframe::App for App {
             self.status_pruefen_ab = Instant::now() + Duration::from_millis(1000);
         }
 
+        // Wurden die Einstellungen von außen geändert (z. B. Profilwechsel per Tastenkombi)?
+        if Instant::now() >= self.datei_pruefen_ab {
+            self.datei_pruefen_ab = Instant::now() + Duration::from_millis(1000);
+            let zeit = einstellungen::zeit();
+            if zeit != self.datei_zeit {
+                self.datei_zeit = zeit;
+                if !self.geaendert() {
+                    if let Some(neu) = einstellungen::laden() {
+                        if neu != self.gespeichert {
+                            let profil_vorher = self.gespeichert.profil_name().to_string();
+                            self.e = neu.clone();
+                            self.gespeichert = neu;
+                            if self.e.profil_name() != profil_vorher {
+                                let text = format!("Profil gewechselt: {}", self.e.profil_name());
+                                self.melden(text, false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Tastenkombi aufnehmen (aus den Tasten, die das Fenster bekommt)
         if let Some(ziel) = self.kombi_ziel {
             let gefunden = ctx.input(|i| {
@@ -870,7 +990,7 @@ impl eframe::App for App {
                 })
             });
             if let Some((key, m)) = gefunden {
-                let braucht_strg_alt = ziel == KombiZiel::Pause;
+                let braucht_strg_alt = matches!(ziel, KombiZiel::Pause | KombiZiel::Profil);
                 if key == egui::Key::Escape {
                     self.kombi_ziel = None;
                 } else if braucht_strg_alt && !(m.ctrl || m.alt) {
@@ -894,9 +1014,17 @@ impl eframe::App for App {
                             self.melden(format!("Neue Pause-Kombi: {}. Klick unten auf Speichern.", k.anzeige()), false);
                             self.e.pause_kombi = Some(k);
                         }
-                        KombiZiel::Sound(i) if i < self.e.sounds.len() => {
+                        KombiZiel::Profil => {
                             if self.e.pause_kombi.as_ref() == Some(&k) {
                                 self.melden(format!("{} ist schon die Pause-Kombi.", k.anzeige()), true);
+                            } else {
+                                self.melden(format!("Neue Profil-Kombi: {}. Klick unten auf Speichern.", k.anzeige()), false);
+                                self.e.profil_kombi = Some(k);
+                            }
+                        }
+                        KombiZiel::Sound(i) if i < self.e.sounds.len() => {
+                            if self.e.pause_kombi.as_ref() == Some(&k) || self.e.profil_kombi.as_ref() == Some(&k) {
+                                self.melden(format!("{} ist schon für Pause oder Profilwechsel vergeben.", k.anzeige()), true);
                             } else {
                                 self.melden(format!("{} hinzugefügt. Klick unten auf Speichern.", k.anzeige()), false);
                                 self.e.zuweisen(&k.als_text(), i);
@@ -958,7 +1086,10 @@ impl eframe::App for App {
             self.mods_vorher = ctx.input(|i| i.modifiers);
         }
 
-        let schnell = self.aufnahme.is_some() || self.kombi_ziel.is_some() || self.hops.map_or(false, |t| t.elapsed().as_secs_f32() < 0.4);
+        let schnell = self.aufnahme.is_some()
+            || self.kombi_ziel.is_some()
+            || self.aufnahme_fenster.is_some()
+            || self.hops.map_or(false, |t| t.elapsed().as_secs_f32() < 0.4);
         ctx.request_repaint_after(Duration::from_millis(if schnell { 33 } else { 500 }));
 
         // Strg+S = Speichern
@@ -1052,35 +1183,62 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(HINTERGRUND).inner_margin(egui::Margin::same(18.0)))
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                let seite_id = match self.seite {
+                    Seite::Einstellungen => "seite-einstellungen",
+                    Seite::Soundboard => "seite-soundboard",
+                    Seite::Statistik => "seite-statistik",
+                };
+                egui::ScrollArea::vertical().id_salt(seite_id).auto_shrink([false, false]).show(ui, |ui| {
                     egui::Frame::none()
                         .inner_margin(egui::Margin { left: 0.0, right: 12.0, top: 0.0, bottom: 0.0 })
                         .show(ui, |ui| {
                             self.kopf(ui);
-                            ui.label(RichText::new("Deine Sounds").size(22.0).strong().color(TINTE));
-                            let mut i = 0;
-                            while i < self.e.sounds.len() {
-                                self.sound_karte(ui, i);
-                                i += 1;
+                            self.seiten_leiste(ui);
+                            match self.seite {
+                                Seite::Einstellungen => {
+                                    self.profil_leiste(ui);
+                                    ui.label(RichText::new("Deine Sounds").size(22.0).strong().color(TINTE));
+                                    let mut i = 0;
+                                    while i < self.e.sounds.len() {
+                                        self.sound_karte(ui, i);
+                                        i += 1;
+                                    }
+                                    if self.e.sounds.is_empty() {
+                                        ui.label(
+                                            RichText::new("In diesem Profil gibt es noch keinen Sound. Füg unten einen hinzu!")
+                                                .color(GRAU),
+                                        );
+                                        ui.add_space(8.0);
+                                    }
+                                    self.neuer_sound_karte(ui);
+                                    self.allgemein_karte(ui);
+                                }
+                                Seite::Soundboard => self.soundboard_seite(ui),
+                                Seite::Statistik => self.statistik_seite(ui),
                             }
-                            if self.e.sounds.is_empty() {
-                                ui.label(RichText::new("Du hast noch keinen Sound. Füg unten einen hinzu!").color(GRAU));
-                                ui.add_space(8.0);
-                            }
-                            self.neuer_sound_karte(ui);
-                            self.allgemein_karte(ui);
                             self.fuss(ui);
                         });
                 });
             });
+
+        self.aufnahme_fenster_zeigen(ctx);
+        self.schnitt_fenster_zeigen(ctx);
     }
 }
 
 // ================= Bausteine =================
 
 #[derive(Clone, Copy, PartialEq)]
+enum Seite {
+    Einstellungen,
+    Soundboard,
+    Statistik,
+}
+
+#[derive(Clone, Copy, PartialEq)]
 enum KombiZiel {
     Pause,
+    Profil,
     Sound(usize),
 }
 
@@ -1099,6 +1257,8 @@ enum Aktion {
     KombiAbbrechen,
     Modus(Modus),
     ImZufall(usize, bool),
+    Schneiden(usize),
+    VarianteAufnehmen,
     LoeschenFragen,
     LoeschenAbbrechen,
     Loeschen,

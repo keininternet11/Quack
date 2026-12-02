@@ -1,7 +1,13 @@
 //! Einstellungen in %APPDATA%\Quack\tasten.txt (Linux: ~/.config/Quack/tasten.txt)
 //!
-//! Format ab Version 3 – beliebig viele Sounds:
+//! Format ab Version 4 – Profile mit beliebig vielen Sounds:
 //!   lautstaerke: 80
+//!   pause_kombi: ctrl+alt+q
+//!   profil_kombi: ctrl+alt+w
+//!   aktives_profil: Standard
+//!
+//!   [profil]
+//!   name: Standard
 //!
 //!   [sound]
 //!   name: Ente
@@ -154,6 +160,8 @@ pub struct SoundEintrag {
     pub pegel: f32,
     /// So viele Sekunden muss der Sound warten, bevor er wieder abgespielt wird.
     pub wartezeit: f32,
+    /// Tonhöhe bei jedem Abspielen zufällig um bis zu so viel verändern (0.1 = ±10 %)
+    pub tonhoehe: f32,
     pub art: Art,
     /// Reihenfolge der Varianten (beim Zufalls-Sound: der Sounds)
     pub modus: Modus,
@@ -170,6 +178,7 @@ impl SoundEintrag {
             alle: false,
             pegel: 1.0,
             wartezeit: 0.0,
+            tonhoehe: 0.0,
             art: Art::Normal,
             modus: Modus::Zufall,
             im_zufall: true,
@@ -204,6 +213,11 @@ pub const ZUSATZ_REIHENFOLGE: [&str; 5] = ["ctrl", "alt", "altgr", "shift", "met
 impl Kombi {
     pub fn standard() -> Kombi {
         Kombi { zusatz: ["ctrl", "alt"].iter().map(|s| s.to_string()).collect(), taste: "q".into() }
+    }
+
+    /// Standard-Kombi zum Profil-Wechsel: Strg + Alt + W
+    pub fn profil_standard() -> Kombi {
+        Kombi { zusatz: ["ctrl", "alt"].iter().map(|s| s.to_string()).collect(), taste: "w".into() }
     }
 
     /// Zu welcher Zusatztaste gehört dieser Tastenname? (z. B. "leftctrl" -> "ctrl")
@@ -259,11 +273,24 @@ impl Kombi {
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Einstellungen {
+    /// Die Sounds des aktiven Profils
     pub sounds: Vec<SoundEintrag>,
+    /// Alle Profile. Beim aktiven Profil liegen die Sounds in `sounds` (dort ist die Liste leer).
+    pub profile: Vec<Profil>,
+    pub aktiv: usize,
     /// 0.0 bis 1.0
     pub lautstaerke: f32,
     /// Tastenkombi zum Pausieren/Fortsetzen (None = aus)
     pub pause_kombi: Option<Kombi>,
+    /// Tastenkombi zum Wechseln auf das nächste Profil (None = aus)
+    pub profil_kombi: Option<Kombi>,
+}
+
+/// Ein Profil: eigener Satz Sounds, z. B. "Gaming" oder "Stream".
+#[derive(Clone, PartialEq, Debug)]
+pub struct Profil {
+    pub name: String,
+    pub sounds: Vec<SoundEintrag>,
 }
 
 pub fn liste(set: &HashSet<String>, trenner: &str) -> String {
@@ -282,17 +309,100 @@ impl Einstellungen {
         ente.tasten = tasten(&["q", "space"]);
         let mut clip = SoundEintrag::neu(Eingebaut::Clip.name(), Quelle::Eingebaut(Eingebaut::Clip));
         clip.tasten = tasten(&["backspace"]);
-        Einstellungen { sounds: vec![ente, clip], lautstaerke: 0.8, pause_kombi: Some(Kombi::standard()) }
+        Einstellungen::mit_sounds(vec![ente, clip], 0.8, Some(Kombi::standard()))
+    }
+
+    /// Einstellungen mit nur einem Profil ("Standard").
+    pub fn mit_sounds(sounds: Vec<SoundEintrag>, lautstaerke: f32, pause_kombi: Option<Kombi>) -> Self {
+        Einstellungen {
+            sounds,
+            profile: vec![Profil { name: "Standard".into(), sounds: Vec::new() }],
+            aktiv: 0,
+            lautstaerke,
+            pause_kombi,
+            profil_kombi: Some(Kombi::profil_standard()),
+        }
+    }
+
+    pub fn profil_name(&self) -> &str {
+        self.profile.get(self.aktiv).map(|p| p.name.as_str()).unwrap_or("Standard")
+    }
+
+    /// Wechselt auf Profil `k` (die Sounds werden ausgetauscht).
+    pub fn profil_wechseln(&mut self, k: usize) {
+        if k >= self.profile.len() || k == self.aktiv {
+            return;
+        }
+        std::mem::swap(&mut self.sounds, &mut self.profile[self.aktiv].sounds);
+        self.aktiv = k;
+        std::mem::swap(&mut self.sounds, &mut self.profile[k].sounds);
+    }
+
+    pub fn naechstes_profil(&mut self) {
+        if self.profile.len() > 1 {
+            self.profil_wechseln((self.aktiv + 1) % self.profile.len());
+        }
+    }
+
+    /// Legt ein neues Profil an und wechselt dorthin. Gibt seinen Index zurück.
+    pub fn profil_neu(&mut self, name: &str, sounds: Vec<SoundEintrag>) -> usize {
+        let mut name = name.trim().to_string();
+        if name.is_empty() {
+            name = "Profil".into();
+        }
+        let basis = name.clone();
+        let mut n = 2;
+        while self.profile.iter().any(|p| p.name == name) {
+            name = format!("{basis} {n}");
+            n += 1;
+        }
+        self.profile.push(Profil { name, sounds });
+        let k = self.profile.len() - 1;
+        self.profil_wechseln(k);
+        k
+    }
+
+    /// Löscht das aktive Profil (es muss mindestens eins übrig bleiben).
+    pub fn profil_loeschen(&mut self) {
+        if self.profile.len() <= 1 {
+            return;
+        }
+        let weg = self.aktiv;
+        let neu = if weg == 0 { 1 } else { weg - 1 };
+        self.profil_wechseln(neu);
+        self.profile.remove(weg);
+        if self.aktiv > weg {
+            self.aktiv -= 1;
+        }
+    }
+
+    /// Alle Sounds aller Profile (z. B. um zu sehen, welche Dateien noch gebraucht werden).
+    pub fn alle_sounds(&self) -> impl Iterator<Item = &SoundEintrag> {
+        self.sounds.iter().chain(self.profile.iter().flat_map(|p| p.sounds.iter()))
     }
 
     pub fn als_text(&self) -> String {
         let mut t = String::from("# Quack-Einstellungen\n");
         t += &format!("lautstaerke: {}\n", (self.lautstaerke * 100.0).round() as i32);
-        t += &format!(
-            "pause_kombi: {}\n",
-            self.pause_kombi.as_ref().map(|k| k.als_text()).unwrap_or_else(|| "aus".into())
-        );
-        for s in &self.sounds {
+        let kombi = |k: &Option<Kombi>| k.as_ref().map(|k| k.als_text()).unwrap_or_else(|| "aus".into());
+        t += &format!("pause_kombi: {}\n", kombi(&self.pause_kombi));
+        t += &format!("profil_kombi: {}\n", kombi(&self.profil_kombi));
+        t += &format!("aktives_profil: {}\n", self.profil_name());
+        for (k, p) in self.profile.iter().enumerate() {
+            t += "\n[profil]\n";
+            t += &format!("name: {}\n", p.name.replace('\n', " "));
+            let sounds = if k == self.aktiv { &self.sounds } else { &p.sounds };
+            t += &sounds_als_text(sounds);
+        }
+        t
+    }
+}
+
+/// Die Sounds eines Profils als Text (auch für Sound-Pakete).
+pub fn sounds_als_text(sounds: &[SoundEintrag]) -> String {
+    let mut t = String::new();
+    {
+        for s in sounds {
             t += "\n[sound]\n";
             t += &format!("name: {}\n", s.name.replace('\n', " "));
             for q in &s.quellen {
@@ -302,6 +412,7 @@ impl Einstellungen {
             t += &format!("alle: {}\n", if s.alle { "ja" } else { "nein" });
             t += &format!("pegel: {}\n", (s.pegel * 100.0).round() as i32);
             t += &format!("wartezeit: {:.1}\n", s.wartezeit);
+            t += &format!("tonhoehe: {}\n", (s.tonhoehe * 100.0).round() as i32);
             t += &format!("modus: {}\n", s.modus.id());
             if s.ist_zufall() {
                 t += "art: zufall\n";
@@ -309,9 +420,11 @@ impl Einstellungen {
                 t += &format!("im_zufall: {}\n", if s.im_zufall { "ja" } else { "nein" });
             }
         }
-        t
     }
+    t
+}
 
+impl Einstellungen {
     /// Welcher Sound ist genau dieser Taste/Kombi zugewiesen? (ohne "alle anderen Tasten")
     pub fn sound_fuer_genau(&self, taste: &str) -> Option<usize> {
         self.sounds.iter().position(|s| s.tasten.contains(taste))
@@ -376,10 +489,16 @@ pub fn pfad() -> PathBuf {
 
 pub fn laden() -> Option<Einstellungen> {
     let text = std::fs::read_to_string(pfad()).ok()?;
-    if text.lines().any(|z| z.trim().eq_ignore_ascii_case("[sound]")) {
-        Some(laden_neu(&text))
+    Some(aus_text(&text))
+}
+
+/// Liest Einstellungen aus Text – auch ältere Formate.
+pub fn aus_text(text: &str) -> Einstellungen {
+    let hat = |z: &str| text.lines().any(|l| l.trim().eq_ignore_ascii_case(z));
+    if hat("[profil]") || hat("[sound]") {
+        laden_neu(text)
     } else {
-        Some(laden_alt(&text))
+        laden_alt(text)
     }
 }
 
@@ -389,59 +508,111 @@ fn wert<'a>(zeile: &'a str, schluessel: &str) -> Option<&'a str> {
 }
 
 fn laden_neu(text: &str) -> Einstellungen {
-    let mut e = Einstellungen { sounds: Vec::new(), lautstaerke: 0.8, pause_kombi: Some(Kombi::standard()) };
+    let mut e = Einstellungen::mit_sounds(Vec::new(), 0.8, Some(Kombi::standard()));
+    e.profile.clear();
+    let mut aktiver_name: Option<String> = None;
+    // Wo sind wir gerade? 0 = oben (allgemein), 1 = Profil-Kopf, 2 = in einem Sound
+    let mut bereich = 0;
+
     for zeile in text.lines().map(str::trim) {
         if zeile.is_empty() || zeile.starts_with('#') {
             continue;
         }
+        if zeile.eq_ignore_ascii_case("[profil]") {
+            e.profile.push(Profil { name: format!("Profil {}", e.profile.len() + 1), sounds: Vec::new() });
+            bereich = 1;
+            continue;
+        }
         if zeile.eq_ignore_ascii_case("[sound]") {
+            if e.profile.is_empty() {
+                // Version 3: Sounds ohne Profil -> Profil "Standard"
+                e.profile.push(Profil { name: "Standard".into(), sounds: Vec::new() });
+            }
             let mut neu = SoundEintrag::neu("Sound", Quelle::Eingebaut(Eingebaut::Ente));
             neu.quellen.clear(); // wird mit den "quelle:"-Zeilen gefüllt
-            e.sounds.push(neu);
+            e.profile.last_mut().unwrap().sounds.push(neu);
+            bereich = 2;
             continue;
         }
-        if e.sounds.is_empty() {
-            if let Some(v) = wert(zeile, "lautstaerke") {
-                if let Ok(v) = v.parse::<f32>() {
-                    e.lautstaerke = (v / 100.0).clamp(0.0, 1.0);
+        match bereich {
+            0 => {
+                if let Some(v) = wert(zeile, "lautstaerke") {
+                    if let Ok(v) = v.parse::<f32>() {
+                        e.lautstaerke = (v / 100.0).clamp(0.0, 1.0);
+                    }
+                } else if let Some(v) = wert(zeile, "pause_kombi") {
+                    e.pause_kombi = if v.eq_ignore_ascii_case("aus") { None } else { Kombi::aus_text(v) };
+                } else if let Some(v) = wert(zeile, "profil_kombi") {
+                    e.profil_kombi = if v.eq_ignore_ascii_case("aus") { None } else { Kombi::aus_text(v) };
+                } else if let Some(v) = wert(zeile, "aktives_profil") {
+                    aktiver_name = Some(v.to_string());
                 }
-            } else if let Some(v) = wert(zeile, "pause_kombi") {
-                e.pause_kombi = if v.eq_ignore_ascii_case("aus") { None } else { Kombi::aus_text(v) };
             }
-            continue;
-        }
-        let Some(s) = e.sounds.last_mut() else { continue };
-        if let Some(v) = wert(zeile, "name") {
-            s.name = v.to_string();
-        } else if let Some(v) = zeile.strip_prefix("quelle:") {
-            s.quellen.push(Quelle::aus_text(v.trim()));
-        } else if let Some(v) = wert(zeile, "tasten") {
-            s.tasten = v.split_whitespace().map(normalisieren).collect();
-        } else if let Some(v) = wert(zeile, "alle") {
-            s.alle = v.eq_ignore_ascii_case("ja");
-        } else if let Some(v) = wert(zeile, "pegel") {
-            if let Ok(v) = v.parse::<f32>() {
-                s.pegel = (v / 100.0).clamp(0.0, 2.0);
+            1 => {
+                if let (Some(v), Some(p)) = (wert(zeile, "name"), e.profile.last_mut()) {
+                    p.name = v.to_string();
+                }
             }
-        } else if let Some(v) = wert(zeile, "wartezeit") {
-            if let Ok(v) = v.replace(',', ".").parse::<f32>() {
-                s.wartezeit = v.clamp(0.0, 60.0);
+            _ => {
+                let Some(s) = e.profile.last_mut().and_then(|p| p.sounds.last_mut()) else { continue };
+                sound_zeile(s, zeile);
             }
-        } else if let Some(v) = wert(zeile, "modus") {
-            s.modus = Modus::aus_id(v);
-        } else if let Some(v) = wert(zeile, "art") {
-            if v.eq_ignore_ascii_case("zufall") {
-                s.art = Art::ZufallAusSounds;
-                s.im_zufall = false;
-            }
-        } else if let Some(v) = wert(zeile, "im_zufall") {
-            s.im_zufall = !v.eq_ignore_ascii_case("nein");
         }
     }
-    // Sicherheitshalber: eine Taste nur bei einem Sound, nur ein "alle", mind. eine Quelle
+    if e.profile.is_empty() {
+        e.profile.push(Profil { name: "Standard".into(), sounds: Vec::new() });
+    }
+    for p in &mut e.profile {
+        aufbereiten(&mut p.sounds);
+    }
+    // Aktives Profil herausnehmen
+    let k = aktiver_name
+        .and_then(|n| e.profile.iter().position(|p| p.name == n))
+        .unwrap_or(0);
+    e.aktiv = k;
+    std::mem::swap(&mut e.sounds, &mut e.profile[k].sounds);
+    e
+}
+
+/// Eine Zeile innerhalb eines [sound]-Abschnitts.
+fn sound_zeile(s: &mut SoundEintrag, zeile: &str) {
+    if let Some(v) = wert(zeile, "name") {
+        s.name = v.to_string();
+    } else if let Some(v) = zeile.strip_prefix("quelle:") {
+        s.quellen.push(Quelle::aus_text(v.trim()));
+    } else if let Some(v) = wert(zeile, "tasten") {
+        s.tasten = v.split_whitespace().map(normalisieren).collect();
+    } else if let Some(v) = wert(zeile, "alle") {
+        s.alle = v.eq_ignore_ascii_case("ja");
+    } else if let Some(v) = wert(zeile, "pegel") {
+        if let Ok(v) = v.parse::<f32>() {
+            s.pegel = (v / 100.0).clamp(0.0, 2.0);
+        }
+    } else if let Some(v) = wert(zeile, "wartezeit") {
+        if let Ok(v) = v.replace(',', ".").parse::<f32>() {
+            s.wartezeit = v.clamp(0.0, 60.0);
+        }
+    } else if let Some(v) = wert(zeile, "tonhoehe") {
+        if let Ok(v) = v.replace(',', ".").parse::<f32>() {
+            s.tonhoehe = (v / 100.0).clamp(0.0, 0.5);
+        }
+    } else if let Some(v) = wert(zeile, "modus") {
+        s.modus = Modus::aus_id(v);
+    } else if let Some(v) = wert(zeile, "art") {
+        if v.eq_ignore_ascii_case("zufall") {
+            s.art = Art::ZufallAusSounds;
+            s.im_zufall = false;
+        }
+    } else if let Some(v) = wert(zeile, "im_zufall") {
+        s.im_zufall = !v.eq_ignore_ascii_case("nein");
+    }
+}
+
+/// Sicherheitshalber: eine Taste nur bei einem Sound, nur ein "alle", mind. eine Quelle.
+fn aufbereiten(sounds: &mut [SoundEintrag]) {
     let mut gesehen = HashSet::new();
     let mut alle_vergeben = false;
-    for s in &mut e.sounds {
+    for s in sounds {
         if s.ist_zufall() {
             s.quellen.clear();
         } else if s.quellen.is_empty() {
@@ -452,7 +623,22 @@ fn laden_neu(text: &str) -> Einstellungen {
             if alle_vergeben { s.alle = false } else { alle_vergeben = true }
         }
     }
-    e
+}
+
+/// Liest die Sounds aus einem Text (z. B. aus einem Sound-Paket).
+pub fn sounds_aus_text(text: &str) -> Vec<SoundEintrag> {
+    let mut sounds: Vec<SoundEintrag> = Vec::new();
+    for zeile in text.lines().map(str::trim) {
+        if zeile.eq_ignore_ascii_case("[sound]") {
+            let mut neu = SoundEintrag::neu("Sound", Quelle::Eingebaut(Eingebaut::Ente));
+            neu.quellen.clear();
+            sounds.push(neu);
+        } else if let Some(s) = sounds.last_mut() {
+            sound_zeile(s, zeile);
+        }
+    }
+    aufbereiten(&mut sounds);
+    sounds
 }
 
 /// Liest die Einstellungen von Quack 1.x/2.x (zwei feste Sounds).
@@ -515,7 +701,7 @@ fn laden_alt(text: &str) -> Einstellungen {
     s1.alle = alle;
     let mut s2 = SoundEintrag::neu(n2, q2);
     s2.tasten = tasten2;
-    Einstellungen { sounds: vec![s1, s2], lautstaerke, pause_kombi: Some(Kombi::standard()) }
+    Einstellungen::mit_sounds(vec![s1, s2], lautstaerke, Some(Kombi::standard()))
 }
 
 pub fn speichern(e: &Einstellungen) -> std::io::Result<()> {
@@ -527,7 +713,7 @@ pub fn speichern(e: &Einstellungen) -> std::io::Result<()> {
 
 /// Löscht Sounddateien, die keiner der gespeicherten Sounds mehr benutzt.
 fn aufraeumen(e: &Einstellungen) {
-    let benutzt: HashSet<PathBuf> = e.sounds.iter().flat_map(|s| s.quellen.iter()).filter_map(|q| q.pfad()).collect();
+    let benutzt: HashSet<PathBuf> = e.alle_sounds().flat_map(|s| s.quellen.iter()).filter_map(|q| q.pfad()).collect();
     let mut kandidaten: Vec<PathBuf> = std::fs::read_dir(sounds_ordner())
         .map(|d| d.filter_map(|f| f.ok().map(|f| f.path())).collect())
         .unwrap_or_default();
@@ -564,11 +750,36 @@ mod tests {
         let mut z = SoundEintrag::neu_zufall();
         z.tasten.insert("r".into());
         e.sounds.push(z);
+        e.sounds[0].tonhoehe = 0.15;
         let zurueck = laden_neu(&e.als_text());
         assert_eq!(zurueck, e);
         let mut aus = e.clone();
         aus.pause_kombi = None;
+        aus.profil_kombi = None;
         assert_eq!(laden_neu(&aus.als_text()), aus);
+        // Profile
+        let mut p = e.clone();
+        p.profil_neu("Gaming", vec![SoundEintrag::neu("Synth", Quelle::Eingebaut(Eingebaut::Synth))]);
+        assert_eq!(p.profil_name(), "Gaming");
+        let zurueck = laden_neu(&p.als_text());
+        assert_eq!(zurueck, p);
+        let mut q = zurueck.clone();
+        q.naechstes_profil();
+        assert_eq!(q.profil_name(), "Standard");
+        assert_eq!(q.sounds, e.sounds);
+        q.profil_loeschen();
+        assert_eq!(q.profile.len(), 1);
+        assert_eq!(q.profil_name(), "Gaming");
+    }
+
+    #[test]
+    fn alte_version_3_wird_profil_standard() {
+        let alt = "lautstaerke: 70\npause_kombi: aus\n\n[sound]\nname: Ente\nquelle: eingebaut:ente\ntasten: q\n";
+        let e = aus_text(alt);
+        assert_eq!(e.profile.len(), 1);
+        assert_eq!(e.profil_name(), "Standard");
+        assert_eq!(e.sounds.len(), 1);
+        assert!(e.pause_kombi.is_none());
     }
 
     #[test]
