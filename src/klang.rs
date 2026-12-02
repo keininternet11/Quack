@@ -1,22 +1,17 @@
 //! Sounds laden und abspielen.
-//!
-//! Reihenfolge für Sound N:
-//!   1. --sound / --sound2 auf der Kommandozeile
-//!   2. eigener Sound aus der Oberfläche: %APPDATA%\Quack\soundN.(wav|mp3)
-//!   3. quack.wav / quack2.wav (oder .mp3) neben der exe bzw. im aktuellen Ordner
-//!   4. eingebaut: Sound 1 = Ente, Sound 2 = Synth-Quaken
 
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 
 use rodio::{buffer::SamplesBuffer, Decoder, OutputStreamHandle, Source};
 
-use crate::einstellungen;
+use crate::einstellungen::{self, Eingebaut, Quelle};
 
 pub const SAMPLE_RATE: u32 = 44_100;
-/// Der Entensound wird beim Bauen direkt in die exe eingebaut (quack.wav im Projektordner).
-const EINGEBAUTER_SOUND: &[u8] = include_bytes!("../quack.wav");
+/// Eingebaute Sounds – werden beim Bauen direkt in die exe gepackt.
+const ENTE: &[u8] = include_bytes!("../quack.wav");
+const CLIP: &[u8] = include_bytes!("../quack2.wav");
 pub const ENDUNGEN: &[&str] = &["wav", "mp3"];
 
 #[derive(Clone)]
@@ -25,35 +20,24 @@ pub enum Klang {
     Synth(Arc<Vec<f32>>),
 }
 
-/// Woher ein Sound kommt (für die Anzeige in der Oberfläche).
-#[derive(Clone, Copy, PartialEq)]
-pub enum Herkunft {
-    Eigener,
-    NebenExe,
-    Eingebaut,
-}
-
 impl Klang {
-    pub fn eingebaut(nr: u8) -> Klang {
-        if nr == 1 {
-            Klang::Datei(Arc::new(EINGEBAUTER_SOUND.to_vec()))
-        } else {
-            Klang::Synth(Arc::new(quak_erzeugen()))
+    pub fn eingebaut(e: Eingebaut) -> Klang {
+        match e {
+            Eingebaut::Ente => Klang::Datei(Arc::new(ENTE.to_vec())),
+            Eingebaut::Clip => Klang::Datei(Arc::new(CLIP.to_vec())),
+            Eingebaut::Synth => Klang::Synth(Arc::new(quak_erzeugen())),
         }
     }
 
-    pub fn laden(nr: u8, cli_pfad: Option<&str>) -> (Klang, Herkunft) {
-        if let Some(b) = cli_pfad.and_then(|p| std::fs::read(p).ok()) {
-            return (Klang::Datei(Arc::new(b)), Herkunft::Eigener);
+    /// Lädt einen Sound. `None`, wenn die Datei fehlt oder kaputt ist.
+    pub fn laden(q: &Quelle) -> Option<Klang> {
+        match q {
+            Quelle::Eingebaut(e) => Some(Klang::eingebaut(*e)),
+            _ => {
+                let bytes = std::fs::read(q.pfad()?).ok()?;
+                Klang::ist_gueltig(&bytes).then(|| Klang::Datei(Arc::new(bytes)))
+            }
         }
-        if let Some(b) = eigene_datei(nr).and_then(|p| std::fs::read(p).ok()) {
-            return (Klang::Datei(Arc::new(b)), Herkunft::Eigener);
-        }
-        let name = if nr == 1 { "quack" } else { "quack2" };
-        if let Some(b) = sound_suchen(name).and_then(|p| std::fs::read(p).ok()) {
-            return (Klang::Datei(Arc::new(b)), Herkunft::NebenExe);
-        }
-        (Klang::eingebaut(nr), Herkunft::Eingebaut)
     }
 
     pub fn abspielen(&self, handle: &OutputStreamHandle, lautstaerke: f32) {
@@ -77,23 +61,8 @@ impl Klang {
     }
 }
 
-/// Der eigene Sound N, den man in der Oberfläche ausgewählt hat.
-pub fn eigene_datei(nr: u8) -> Option<PathBuf> {
-    ENDUNGEN
-        .iter()
-        .map(|e| einstellungen::ordner().join(format!("sound{nr}.{e}")))
-        .find(|p| p.exists())
-}
-
-/// Entfernt den eigenen Sound N (zurück zum Standard).
-pub fn eigene_datei_loeschen(nr: u8) {
-    for e in ENDUNGEN {
-        let _ = std::fs::remove_file(einstellungen::ordner().join(format!("sound{nr}.{e}")));
-    }
-}
-
-/// Kopiert eine Sounddatei als eigenen Sound N in den Einstellungsordner.
-pub fn eigene_datei_setzen(nr: u8, quelle: &std::path::Path) -> Result<(), String> {
+/// Kopiert eine Sounddatei in den Quack-Ordner (sounds\) und gibt die neue Quelle zurück.
+pub fn datei_hinzufuegen(quelle: &Path) -> Result<Quelle, String> {
     let bytes = std::fs::read(quelle).map_err(|e| format!("Datei lässt sich nicht lesen: {e}"))?;
     if !Klang::ist_gueltig(&bytes) {
         return Err("Das ist keine abspielbare WAV- oder MP3-Datei.".into());
@@ -103,27 +72,24 @@ pub fn eigene_datei_setzen(nr: u8, quelle: &std::path::Path) -> Result<(), Strin
         .map(|e| e.to_string_lossy().to_lowercase())
         .filter(|e| ENDUNGEN.contains(&e.as_str()))
         .unwrap_or_else(|| "wav".into());
-    std::fs::create_dir_all(einstellungen::ordner()).map_err(|e| e.to_string())?;
-    eigene_datei_loeschen(nr);
-    std::fs::write(einstellungen::ordner().join(format!("sound{nr}.{endung}")), bytes)
-        .map_err(|e| format!("Speichern fehlgeschlagen: {e}"))
-}
-
-/// Sucht <name>.wav bzw. <name>.mp3 im aktuellen Ordner und neben der exe.
-fn sound_suchen(name: &str) -> Option<PathBuf> {
-    let mut ordner = vec![PathBuf::from(".")];
-    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
-        ordner.push(exe_dir);
+    let stamm: String = quelle
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "sound".into())
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .take(40)
+        .collect();
+    let ordner = einstellungen::sounds_ordner();
+    std::fs::create_dir_all(&ordner).map_err(|e| e.to_string())?;
+    let mut name = format!("{stamm}.{endung}");
+    let mut n = 2;
+    while ordner.join(&name).exists() {
+        name = format!("{stamm}-{n}.{endung}");
+        n += 1;
     }
-    for o in ordner {
-        for endung in ENDUNGEN {
-            let p = o.join(format!("{name}.{endung}"));
-            if p.exists() {
-                return Some(p);
-            }
-        }
-    }
-    None
+    std::fs::write(ordner.join(&name), bytes).map_err(|e| format!("Speichern fehlgeschlagen: {e}"))?;
+    Ok(Quelle::Datei(format!("sounds/{name}")))
 }
 
 /// Synthetisiert ein Enten-Quaken: nasaler Sägezahn mit fallender Tonhöhe,

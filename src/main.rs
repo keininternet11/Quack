@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use rodio::OutputStream;
 
-use einstellungen::Einstellungen;
+use einstellungen::{Eingebaut, Einstellungen, Quelle, SoundEintrag};
 use klang::Klang;
 use tastatur::normalisieren;
 
@@ -74,18 +74,26 @@ fn main() {
     }
 
     let nutzt_config = cli_tasten.is_empty() && !all && !learn;
-    let einstellungen = if nutzt_config {
+    let mut einstellungen = if nutzt_config {
         einstellungen::laden().unwrap_or_else(Einstellungen::standard)
     } else {
-        Einstellungen {
-            alle: all,
-            tasten: cli_tasten,
-            tasten2: HashSet::new(),
-            ..Einstellungen::standard()
+        let mut ente = SoundEintrag::neu("Ente", Quelle::Eingebaut(Eingebaut::Ente));
+        ente.tasten = cli_tasten;
+        ente.alle = all;
+        Einstellungen { sounds: vec![ente], ..Einstellungen::standard() }
+    };
+    // --sound / --sound2 ersetzen die Datei des ersten bzw. zweiten Sounds
+    let ueberschreiben = vec![sound_pfad, sound2_pfad];
+    let ueberschreiben_anwenden = move |e: &mut Einstellungen| {
+        for (i, p) in ueberschreiben.iter().enumerate() {
+            if let (Some(p), Some(s)) = (p, e.sounds.get_mut(i)) {
+                s.quelle = Quelle::Pfad(p.clone());
+            }
         }
     };
+    ueberschreiben_anwenden(&mut einstellungen);
 
-    quaken_lassen(einstellungen, nutzt_config, learn, hintergrund, sound_pfad, sound2_pfad);
+    quaken_lassen(einstellungen, nutzt_config, learn, hintergrund, ueberschreiben_anwenden);
 }
 
 /// Der eigentliche Quak-Motor: hört auf die Tastatur und spielt die Sounds.
@@ -94,8 +102,7 @@ fn quaken_lassen(
     nutzt_config: bool,
     learn: bool,
     hintergrund: bool,
-    sound_pfad: Option<String>,
-    sound2_pfad: Option<String>,
+    ueberschreiben: impl Fn(&mut Einstellungen),
 ) {
     // Nur eine Quack-Instanz gleichzeitig (sonst quakt es doppelt)
     let _sperre = if learn {
@@ -116,13 +123,14 @@ fn quaken_lassen(
         eprintln!("Kein Audio-Ausgabegerät gefunden.");
         return;
     };
-    let lade = || {
-        (
-            Klang::laden(1, sound_pfad.as_deref()).0,
-            Klang::laden(2, sound2_pfad.as_deref()).0,
-        )
+    // Fehlt eine Datei, nehmen wir die Ente, damit die Taste trotzdem quakt.
+    let lade = |e: &Einstellungen| -> Vec<Klang> {
+        e.sounds
+            .iter()
+            .map(|s| Klang::laden(&s.quelle).unwrap_or_else(|| Klang::eingebaut(Eingebaut::Ente)))
+            .collect()
     };
-    let (mut sound1, mut sound2) = lade();
+    let mut klaenge = lade(&aktuell);
 
     let (tx, rx) = mpsc::channel::<String>();
     if !tastatur::starten(tx) {
@@ -136,8 +144,9 @@ fn quaken_lassen(
     if learn {
         println!("Lern-Modus: Drück Tasten, ich zeig dir ihre Namen. (Strg+C zum Beenden)");
     } else if !hintergrund {
-        println!("🦆 Sound 1 bei: {}", aktuell.beschreibung1());
-        println!("🦆 Sound 2 bei: {}", aktuell.beschreibung2());
+        for (i, s) in aktuell.sounds.iter().enumerate() {
+            println!("🦆 {} bei: {}", s.name, aktuell.beschreibung(i));
+        }
         println!("   (Strg+C zum Beenden)");
     }
 
@@ -150,13 +159,11 @@ fn quaken_lassen(
                 let name = normalisieren(&name);
                 if learn {
                     println!("Taste: {name}");
-                    sound1.abspielen(&handle, aktuell.lautstaerke);
-                } else {
-                    match aktuell.sound_fuer(&name) {
-                        1 => sound1.abspielen(&handle, aktuell.lautstaerke),
-                        2 => sound2.abspielen(&handle, aktuell.lautstaerke),
-                        _ => {}
+                    if let Some(k) = klaenge.first() {
+                        k.abspielen(&handle, aktuell.lautstaerke);
                     }
+                } else if let Some(k) = aktuell.sound_fuer(&name).and_then(|i| klaenge.get(i)) {
+                    k.abspielen(&handle, aktuell.lautstaerke);
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -169,9 +176,10 @@ fn quaken_lassen(
             let zeit = einstellungen::zeit();
             if zeit != letzte_zeit {
                 letzte_zeit = zeit;
-                if let Some(neu) = einstellungen::laden() {
+                if let Some(mut neu) = einstellungen::laden() {
+                    ueberschreiben(&mut neu);
+                    klaenge = lade(&neu);
                     aktuell = neu;
-                    (sound1, sound2) = lade();
                 }
             }
         }

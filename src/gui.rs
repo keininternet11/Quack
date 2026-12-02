@@ -1,13 +1,14 @@
 //! Das Quack-Fenster: alles einstellen, ohne Konsole.
 
+use std::collections::HashMap;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, pos2, vec2, Color32, RichText, Rounding, Sense, Stroke};
 use rodio::{OutputStream, OutputStreamHandle};
 
-use crate::einstellungen::{self, Einstellungen};
-use crate::klang::{self, Herkunft, Klang};
+use crate::einstellungen::{self, Eingebaut, Einstellungen, Quelle, SoundEintrag};
+use crate::klang::{self, Klang};
 use crate::system;
 use crate::tastatur::{self, anzeigename, normalisieren};
 
@@ -20,9 +21,7 @@ const TINTE: Color32 = Color32::from_rgb(0x10, 0x26, 0x3D);
 const GRAU: Color32 = Color32::from_rgb(0x5A, 0x6E, 0x83);
 const GELB: Color32 = Color32::from_rgb(0xFF, 0xC9, 0x28);
 const GELB_DUNKEL: Color32 = Color32::from_rgb(0xF2, 0xA9, 0x00);
-const GELB_HELL: Color32 = Color32::from_rgb(0xFF, 0xF1, 0xC2);
 const PINK: Color32 = Color32::from_rgb(0xFF, 0x5F, 0xA2);
-const PINK_HELL: Color32 = Color32::from_rgb(0xFF, 0xE0, 0xEE);
 const ORANGE: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x1F);
 const WASSER: Color32 = Color32::from_rgb(0x3A, 0xA6, 0xC9);
 const GRUEN: Color32 = Color32::from_rgb(0x1F, 0x9D, 0x55);
@@ -54,10 +53,11 @@ struct App {
     schliessen_ok: bool,
     laeuft: bool,
     status_pruefen_ab: Instant,
-    aufnahme: Option<u8>,
+    aufnahme: Option<usize>,
+    loeschen_frage: Option<usize>,
     rx: Option<mpsc::Receiver<String>>,
     audio: Option<(OutputStream, OutputStreamHandle)>,
-    sounds: [Option<(Klang, Herkunft)>; 2],
+    klang_cache: HashMap<Quelle, Option<Klang>>,
     autostart: bool,
     meldung: Option<Meldung>,
     hops: Option<Instant>,
@@ -86,9 +86,10 @@ impl App {
             laeuft: system::laeuft(),
             status_pruefen_ab: Instant::now() + Duration::from_millis(800),
             aufnahme: None,
+            loeschen_frage: None,
             rx: None,
             audio: OutputStream::try_default().ok(),
-            sounds: [None, None],
+            klang_cache: HashMap::new(),
             autostart: system::AUTOSTART_MOEGLICH && system::autostart_ist_an(),
             meldung: None,
             hops: None,
@@ -130,21 +131,24 @@ impl App {
 
     fn verwerfen(&mut self) {
         self.aufnahme = None;
+        self.loeschen_frage = None;
         self.e = self.gespeichert.clone();
-        self.sounds = [None, None];
         self.melden("Änderungen verworfen.", false);
     }
 
-    fn sound(&mut self, nr: u8) -> (Klang, Herkunft) {
-        let i = (nr - 1) as usize;
-        if self.sounds[i].is_none() {
-            self.sounds[i] = Some(Klang::laden(nr, None));
+    fn klang(&mut self, q: &Quelle) -> Option<Klang> {
+        if !self.klang_cache.contains_key(q) {
+            self.klang_cache.insert(q.clone(), Klang::laden(q));
         }
-        self.sounds[i].clone().unwrap()
+        self.klang_cache.get(q).cloned().flatten()
     }
 
-    fn anhoeren(&mut self, nr: u8) {
-        let (k, _) = self.sound(nr);
+    fn anhoeren(&mut self, idx: usize) {
+        let Some(q) = self.e.sounds.get(idx).map(|s| s.quelle.clone()) else { return };
+        let Some(k) = self.klang(&q) else {
+            self.melden("Diese Sounddatei fehlt oder ist kaputt.", true);
+            return;
+        };
         match &self.audio {
             Some((_, handle)) => {
                 k.abspielen(handle, self.e.lautstaerke);
@@ -154,7 +158,7 @@ impl App {
         }
     }
 
-    fn aufnahme_starten(&mut self, nr: u8) {
+    fn aufnahme_starten(&mut self, idx: usize) {
         if self.rx.is_none() {
             let (tx, rx) = mpsc::channel();
             // Klappt der globale Hook nicht, nehmen wir die Tasten direkt aus dem Fenster.
@@ -166,35 +170,71 @@ impl App {
         if let Some(rx) = &self.rx {
             while rx.try_recv().is_ok() {}
         }
-        self.aufnahme = Some(nr);
+        self.aufnahme = Some(idx);
         self.aufnahme_anzahl = 0;
     }
 
-    fn eigenen_sound_waehlen(&mut self, nr: u8) {
-        let Some(datei) = rfd::FileDialog::new()
-            .set_title(format!("Eigenen Sound {nr} auswählen"))
+    fn datei_waehlen(titel: &str) -> Option<std::path::PathBuf> {
+        rfd::FileDialog::new()
+            .set_title(titel)
             .add_filter("Sounds (WAV, MP3)", klang::ENDUNGEN)
             .pick_file()
-        else {
-            return;
-        };
-        match klang::eigene_datei_setzen(nr, &datei) {
-            Ok(()) => {
-                let name = datei.file_name().map(|n| n.to_string_lossy().into_owned());
-                if nr == 1 { self.e.name1 = name } else { self.e.name2 = name }
-                self.sounds[(nr - 1) as usize] = None;
-                self.melden(format!("Sound {nr} ausgewählt. Klick unten auf Speichern."), false);
-                self.anhoeren(nr);
+    }
+
+    /// Neuer Sound aus einer eigenen Datei.
+    fn sound_hinzufuegen_datei(&mut self) {
+        let Some(datei) = Self::datei_waehlen("Neuen Sound auswählen") else { return };
+        match klang::datei_hinzufuegen(&datei) {
+            Ok(q) => {
+                let name = datei
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "Neuer Sound".into());
+                self.sound_anhaengen(SoundEintrag::neu(name, q));
             }
             Err(err) => self.melden(err, true),
         }
     }
 
-    fn standard_sound(&mut self, nr: u8) {
-        klang::eigene_datei_loeschen(nr);
-        if nr == 1 { self.e.name1 = None } else { self.e.name2 = None }
-        self.sounds[(nr - 1) as usize] = None;
-        self.melden(format!("Sound {nr} ist wieder der Standard-Sound. Klick unten auf Speichern."), false);
+    fn sound_anhaengen(&mut self, s: SoundEintrag) {
+        let name = s.name.clone();
+        self.e.sounds.push(s);
+        let idx = self.e.sounds.len() - 1;
+        self.anhoeren(idx);
+        self.aufnahme_starten(idx);
+        self.melden(format!("„{name}“ hinzugefügt. Drück jetzt die Tasten dafür."), false);
+    }
+
+    /// Andere Datei für einen bestehenden Sound.
+    fn datei_aendern(&mut self, idx: usize) {
+        let Some(datei) = Self::datei_waehlen("Andere Sounddatei auswählen") else { return };
+        match klang::datei_hinzufuegen(&datei) {
+            Ok(q) => {
+                self.e.sounds[idx].quelle = q;
+                self.anhoeren(idx);
+                self.melden("Datei geändert. Klick unten auf Speichern.", false);
+            }
+            Err(err) => self.melden(err, true),
+        }
+    }
+
+    fn sound_loeschen(&mut self, idx: usize) {
+        if idx < self.e.sounds.len() {
+            let name = self.e.sounds.remove(idx).name;
+            self.aufnahme = None;
+            self.melden(format!("„{name}“ entfernt. Klick unten auf Speichern."), false);
+        }
+        self.loeschen_frage = None;
+    }
+
+    fn quelle_text(q: &Quelle) -> String {
+        match q {
+            Quelle::Eingebaut(e) => format!("eingebaut: {}", e.name()),
+            Quelle::Datei(d) | Quelle::Pfad(d) => format!(
+                "Datei: {}",
+                std::path::Path::new(d).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            ),
+        }
     }
 
     // ================= Bereiche =================
@@ -216,7 +256,7 @@ impl App {
                     let (rect, antwort) = ui.allocate_exact_size(vec2(84.0, 70.0), Sense::click());
                     ente_malen(ui.painter(), rect, hops);
                     if antwort.on_hover_text("Klick mich!").clicked() {
-                        self.anhoeren(1);
+                        self.anhoeren(0);
                     }
                     ui.vertical(|ui| {
                         ui.add_space(6.0);
@@ -256,53 +296,53 @@ impl App {
         ui.add_space(14.0);
     }
 
-    fn sound_karte(&mut self, ui: &mut egui::Ui, nr: u8) {
-        let (farbe, hell) = if nr == 1 { (GELB, GELB_HELL) } else { (PINK, PINK_HELL) };
-        let (_, herkunft) = self.sound(nr);
-        let quelle = match herkunft {
-            Herkunft::Eigener => format!(
-                "Eigener Sound: {}",
-                if nr == 1 { self.e.name1.clone() } else { self.e.name2.clone() }.unwrap_or_else(|| "Datei".into())
-            ),
-            Herkunft::NebenExe => "Standard-Sound".into(),
-            Herkunft::Eingebaut if nr == 1 => "Ente (Standard)".into(),
-            Herkunft::Eingebaut => "Synth-Quak (Standard)".into(),
-        };
+    fn sound_karte(&mut self, ui: &mut egui::Ui, idx: usize) {
+        let (farbe, hell) = farben(idx);
+        let quelle = self.e.sounds[idx].quelle.clone();
+        let fehlt = self.klang(&quelle).is_none();
+        let mut aktion: Option<Aktion> = None;
 
         karte(ui, |ui| {
-            // Titelzeile
+            // Titelzeile: Farbe, Name (änderbar), Quelle
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                 ui.painter().rect_filled(r, Rounding::same(5.0), farbe);
-                ui.label(RichText::new(format!("Sound {nr}")).size(20.0).strong().color(TINTE));
-                ui.label(RichText::new(&quelle).color(GRAU));
+                let name = &mut self.e.sounds[idx].name;
+                ui.add(
+                    egui::TextEdit::singleline(name)
+                        .font(egui::FontId::proportional(19.0))
+                        .desired_width((ui.available_width() - 4.0).min(260.0))
+                        .hint_text("Name des Sounds"),
+                )
+                .on_hover_text("Klick zum Umbenennen");
             });
-            ui.add_space(2.0);
+            let quelltext = if fehlt {
+                RichText::new(format!("{} – Datei fehlt!", Self::quelle_text(&quelle))).color(ROT)
+            } else {
+                RichText::new(Self::quelle_text(&quelle)).color(GRAU)
+            };
+            ui.label(quelltext.size(14.0));
 
             // Tasten als Chips
-            ui.label(RichText::new("Quakt bei diesen Tasten:").color(GRAU).size(14.0));
-            let mut tasten: Vec<String> = if nr == 1 { &self.e.tasten } else { &self.e.tasten2 }.iter().cloned().collect();
+            let mut tasten: Vec<String> = self.e.sounds[idx].tasten.iter().cloned().collect();
             tasten.sort();
-            let mut entfernen: Option<String> = None;
+            let alle = self.e.sounds[idx].alle;
             ui.horizontal_wrapped(|ui| {
-                if nr == 1 && self.e.alle {
+                if alle {
                     chip(ui, "Alle anderen Tasten", hell, false);
                 }
                 for t in &tasten {
                     if chip(ui, &anzeigename(t), hell, true) {
-                        entfernen = Some(t.clone());
+                        aktion = Some(Aktion::TasteWeg(t.clone()));
                     }
                 }
-                if tasten.is_empty() && !(nr == 1 && self.e.alle) {
+                if tasten.is_empty() && !alle {
                     ui.label(RichText::new("Noch keine Taste").italics().color(GRAU));
                 }
             });
-            if let Some(t) = entfernen {
-                if nr == 1 { self.e.tasten.remove(&t) } else { self.e.tasten2.remove(&t) };
-            }
 
             // Aufnehmen
-            if self.aufnahme == Some(nr) {
+            if self.aufnahme == Some(idx) {
                 egui::Frame::none()
                     .fill(hell)
                     .stroke(Stroke::new(2.0_f32, farbe))
@@ -317,10 +357,9 @@ impl App {
                             ui.label(RichText::new("Aufnahme läuft").strong().color(TINTE));
                         });
                         ui.label(
-                            RichText::new(format!(
-                                "Drück jetzt auf deiner Tastatur alle Tasten, bei denen Sound {nr} kommen soll. \
-                                 Sie erscheinen sofort oben."
-                            ))
+                            RichText::new(
+                                "Drück jetzt auf deiner Tastatur alle Tasten für diesen Sound. Sie erscheinen sofort oben.",
+                            )
                             .color(TINTE),
                         );
                         ui.label(
@@ -329,45 +368,107 @@ impl App {
                                 .color(GRAU),
                         );
                         if knopf(ui, "Fertig", farbe).clicked() {
-                            self.aufnahme = None;
-                            self.melden("Tasten übernommen. Klick unten auf Speichern.", false);
+                            aktion = Some(Aktion::AufnahmeFertig);
                         }
                     });
             } else {
                 ui.horizontal_wrapped(|ui| {
                     if knopf(ui, "+ Tasten aufnehmen", hell).clicked() {
-                        self.aufnahme_starten(nr);
+                        aktion = Some(Aktion::Aufnehmen);
                     }
                     if !tasten.is_empty() && knopf(ui, "Alle entfernen", KARTE).clicked() {
-                        if nr == 1 { self.e.tasten.clear() } else { self.e.tasten2.clear() };
-                            }
+                        aktion = Some(Aktion::TastenLeeren);
+                    }
                 });
             }
-            if nr == 1 {
-                let mut alle = self.e.alle;
-                if ui
-                    .checkbox(&mut alle, "Bei allen anderen Tasten quaken")
-                    .on_hover_text("Sound 1 kommt dann bei jeder Taste, die nicht Sound 2 hat.")
-                    .changed()
-                {
-                    self.e.alle = alle;
-                    }
+            let mut alle_neu = alle;
+            if ui
+                .checkbox(&mut alle_neu, "Bei allen anderen Tasten")
+                .on_hover_text("Dieser Sound kommt bei jeder Taste, die keinen eigenen Sound hat. Geht nur bei einem Sound.")
+                .changed()
+            {
+                aktion = Some(Aktion::Alle(alle_neu));
             }
 
             ui.add_space(4.0);
             ui.separator();
-            ui.horizontal_wrapped(|ui| {
-                if knopf(ui, "▶ Anhören", KARTE).clicked() {
-                    self.anhoeren(nr);
-                }
-                if knopf(ui, "Eigenen Sound wählen …", KARTE).clicked() {
-                    self.eigenen_sound_waehlen(nr);
-                }
-                if herkunft == Herkunft::Eigener && knopf(ui, "Standard-Sound", KARTE).clicked() {
-                    self.standard_sound(nr);
-                }
-            });
+            if self.loeschen_frage == Some(idx) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Diesen Sound wirklich löschen?").strong().color(ROT));
+                    if knopf(ui, "Ja, löschen", Color32::from_rgb(0xFF, 0xD6, 0xD6)).clicked() {
+                        aktion = Some(Aktion::Loeschen);
+                    }
+                    if knopf(ui, "Nein", KARTE).clicked() {
+                        aktion = Some(Aktion::LoeschenAbbrechen);
+                    }
+                });
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    if knopf(ui, "▶ Anhören", KARTE).clicked() {
+                        aktion = Some(Aktion::Anhoeren);
+                    }
+                    if knopf(ui, "Andere Datei …", KARTE).clicked() {
+                        aktion = Some(Aktion::DateiAendern);
+                    }
+                    if knopf(ui, "Löschen", KARTE).on_hover_text("Diesen Sound entfernen").clicked() {
+                        aktion = Some(Aktion::LoeschenFragen);
+                    }
+                });
+            }
         });
+
+        match aktion {
+            Some(Aktion::TasteWeg(t)) => {
+                self.e.sounds[idx].tasten.remove(&t);
+            }
+            Some(Aktion::TastenLeeren) => self.e.sounds[idx].tasten.clear(),
+            Some(Aktion::Aufnehmen) => self.aufnahme_starten(idx),
+            Some(Aktion::AufnahmeFertig) => {
+                self.aufnahme = None;
+                self.melden("Tasten übernommen. Klick unten auf Speichern.", false);
+            }
+            Some(Aktion::Alle(an)) => self.e.alle_setzen(idx, an),
+            Some(Aktion::Anhoeren) => self.anhoeren(idx),
+            Some(Aktion::DateiAendern) => self.datei_aendern(idx),
+            Some(Aktion::LoeschenFragen) => self.loeschen_frage = Some(idx),
+            Some(Aktion::LoeschenAbbrechen) => self.loeschen_frage = None,
+            Some(Aktion::Loeschen) => self.sound_loeschen(idx),
+            None => {}
+        }
+    }
+
+    fn neuer_sound_karte(&mut self, ui: &mut egui::Ui) {
+        let mut eingebaut: Option<Eingebaut> = None;
+        let mut datei = false;
+        egui::Frame::none()
+            .stroke(Stroke::new(2.0_f32, LINIE))
+            .rounding(Rounding::same(16.0))
+            .inner_margin(egui::Margin::same(16.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new("Neuer Sound").size(20.0).strong().color(TINTE));
+                ui.label(RichText::new("Füg so viele Sounds hinzu, wie du willst – jeder mit eigenen Tasten.").color(GRAU));
+                ui.horizontal_wrapped(|ui| {
+                    if knopf(ui, "+ Eigene Datei (WAV/MP3) …", GELB).clicked() {
+                        datei = true;
+                    }
+                    ui.menu_button(RichText::new("+ Eingebauter Sound …").strong().color(TINTE), |ui| {
+                        for e in Eingebaut::ALLE {
+                            if ui.button(e.name()).clicked() {
+                                eingebaut = Some(e);
+                                ui.close_menu();
+                            }
+                        }
+                    });
+                });
+            });
+        ui.add_space(14.0);
+        if datei {
+            self.sound_hinzufuegen_datei();
+        }
+        if let Some(e) = eingebaut {
+            self.sound_anhaengen(SoundEintrag::neu(e.name(), Quelle::Eingebaut(e)));
+        }
     }
 
     fn allgemein_karte(&mut self, ui: &mut egui::Ui) {
@@ -382,7 +483,7 @@ impl App {
                     self.e.lautstaerke = prozent / 100.0;
                 }
                 if antwort.drag_stopped() || (antwort.changed() && !antwort.dragged()) {
-                    self.anhoeren(1);
+                    self.anhoeren(0);
                 }
             });
             if system::AUTOSTART_MOEGLICH {
@@ -438,7 +539,7 @@ impl eframe::App for App {
 
         // Gedrückte Tasten (nur während einer Aufnahme)
         let vom_hook: Vec<String> = self.rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
-        if let Some(nr) = self.aufnahme {
+        if let Some(nr) = self.aufnahme.filter(|i| *i < self.e.sounds.len()) {
             // Zweiter Weg: Tasten, die das Fenster selbst bekommt (falls der Hook nichts liefert)
             let mut vom_fenster: Vec<String> = ctx.input(|i| {
                 i.events
@@ -527,36 +628,43 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::symmetric(18.0, 12.0)),
             )
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let geaendert = self.geaendert();
-                    let frische_meldung = self
-                        .meldung
-                        .as_ref()
-                        .filter(|m| m.seit.elapsed() < Duration::from_secs(4))
-                        .map(|m| (m.text.clone(), m.fehler));
-                    if let Some((text, fehler)) = frische_meldung {
-                        ui.label(RichText::new(text).strong().color(if fehler { ROT } else { GRUEN }));
-                    } else if geaendert {
-                        let (r, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
-                        ui.painter().circle_filled(r.center(), 5.0, ORANGE);
-                        ui.label(RichText::new("Nicht gespeicherte Änderungen").strong().color(TINTE));
-                    } else {
-                        ui.label(RichText::new("✔ Alles gespeichert").color(GRUEN));
+                    let speichern = ui.add_enabled(
+                        geaendert,
+                        egui::Button::new(RichText::new("Speichern").strong().size(17.0).color(TINTE))
+                            .fill(if geaendert { GELB } else { Color32::from_rgb(0xE3, 0xEC, 0xF5) })
+                            .stroke(Stroke::new(1.0_f32, if geaendert { GELB_DUNKEL } else { LINIE }))
+                            .rounding(Rounding::same(10.0))
+                            .min_size(vec2(130.0, 42.0)),
+                    );
+                    if speichern.on_hover_text("Speichert und übernimmt die Änderungen sofort (Strg+S)").clicked() {
+                        self.speichern_und_uebernehmen();
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let speichern = ui.add_enabled(
-                            geaendert,
-                            egui::Button::new(RichText::new("Speichern").strong().size(17.0).color(TINTE))
-                                .fill(if geaendert { GELB } else { Color32::from_rgb(0xE3, 0xEC, 0xF5) })
-                                .stroke(Stroke::new(1.0_f32, if geaendert { GELB_DUNKEL } else { LINIE }))
-                                .rounding(Rounding::same(10.0))
-                                .min_size(vec2(130.0, 42.0)),
-                        );
-                        if speichern.on_hover_text("Speichert und übernimmt die Änderungen sofort (Strg+S)").clicked() {
-                            self.speichern_und_uebernehmen();
-                        }
-                        if geaendert && knopf(ui, "Verwerfen", KARTE).clicked() {
-                            self.verwerfen();
+                    if geaendert && knopf(ui, "Verwerfen", KARTE).clicked() {
+                        self.verwerfen();
+                    }
+                    // Links daneben: Meldung oder Status (wird bei Platzmangel gekürzt)
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let frische_meldung = self
+                            .meldung
+                            .as_ref()
+                            .filter(|m| m.seit.elapsed() < Duration::from_secs(5))
+                            .map(|m| (m.text.clone(), m.fehler));
+                        if let Some((text, fehler)) = frische_meldung {
+                            ui.add(
+                                egui::Label::new(RichText::new(text).strong().color(if fehler { ROT } else { GRUEN }))
+                                    .truncate(),
+                            );
+                        } else if geaendert {
+                            let (r, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+                            ui.painter().circle_filled(r.center(), 5.0, ORANGE);
+                            ui.add(
+                                egui::Label::new(RichText::new("Nicht gespeicherte Änderungen").strong().color(TINTE))
+                                    .truncate(),
+                            );
+                        } else {
+                            ui.label(RichText::new("✔ Alles gespeichert").color(GRUEN));
                         }
                     });
                 });
@@ -570,8 +678,17 @@ impl eframe::App for App {
                         .inner_margin(egui::Margin { left: 0.0, right: 12.0, top: 0.0, bottom: 0.0 })
                         .show(ui, |ui| {
                             self.kopf(ui);
-                            self.sound_karte(ui, 1);
-                            self.sound_karte(ui, 2);
+                            ui.label(RichText::new("Deine Sounds").size(22.0).strong().color(TINTE));
+                            let mut i = 0;
+                            while i < self.e.sounds.len() {
+                                self.sound_karte(ui, i);
+                                i += 1;
+                            }
+                            if self.e.sounds.is_empty() {
+                                ui.label(RichText::new("Du hast noch keinen Sound. Füg unten einen hinzu!").color(GRAU));
+                                ui.add_space(8.0);
+                            }
+                            self.neuer_sound_karte(ui);
                             self.allgemein_karte(ui);
                             self.fuss(ui);
                         });
@@ -581,6 +698,34 @@ impl eframe::App for App {
 }
 
 // ================= Bausteine =================
+
+enum Aktion {
+    TasteWeg(String),
+    TastenLeeren,
+    Aufnehmen,
+    AufnahmeFertig,
+    Alle(bool),
+    Anhoeren,
+    DateiAendern,
+    LoeschenFragen,
+    LoeschenAbbrechen,
+    Loeschen,
+}
+
+/// Farbe (kräftig, hell) für den Sound an Stelle `idx`.
+fn farben(idx: usize) -> (Color32, Color32) {
+    const PALETTE: [Color32; 6] = [
+        GELB,
+        PINK,
+        Color32::from_rgb(0x4D, 0xA3, 0xFF),
+        Color32::from_rgb(0x3D, 0xBE, 0x7A),
+        Color32::from_rgb(0x9B, 0x6B, 0xFF),
+        ORANGE,
+    ];
+    let c = PALETTE[idx % PALETTE.len()];
+    let hell = |x: u8| x + ((255 - x) as f32 * 0.78) as u8;
+    (c, Color32::from_rgb(hell(c.r()), hell(c.g()), hell(c.b())))
+}
 
 fn stil(ctx: &egui::Context) {
     let mut v = egui::Visuals::light();
