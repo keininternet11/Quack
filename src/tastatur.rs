@@ -78,10 +78,16 @@ pub fn anzeigename(n: &str) -> String {
     n.to_string()
 }
 
+/// Ein Tastendruck (gedrueckt = true) oder Loslassen (false), Name noch nicht vereinheitlicht.
+pub struct Ereignis {
+    pub name: String,
+    pub gedrueckt: bool,
+}
+
 // ================= Linux: evdev (/dev/input) =================
 /// Startet das Abhören. Gibt `false` zurück, wenn keine Tastatur lesbar ist.
 #[cfg(target_os = "linux")]
-pub fn starten(tx: mpsc::Sender<String>) -> bool {
+pub fn starten(tx: mpsc::Sender<Ereignis>) -> bool {
     use evdev::{EventType, Key};
 
     let tastaturen: Vec<_> = evdev::enumerate()
@@ -98,9 +104,10 @@ pub fn starten(tx: mpsc::Sender<String>) -> bool {
         std::thread::spawn(move || loop {
             let Ok(events) = dev.fetch_events() else { break };
             for ev in events {
-                // value 1 = gedrückt (0 = losgelassen, 2 = gehalten/Wiederholung)
-                if ev.event_type() == EventType::KEY && ev.value() == 1 {
-                    let _ = tx.send(format!("{:?}", Key::new(ev.code())));
+                // value 1 = gedrückt, 0 = losgelassen, 2 = gehalten/Wiederholung
+                if ev.event_type() == EventType::KEY && (ev.value() == 1 || ev.value() == 0) {
+                    let name = format!("{:?}", Key::new(ev.code()));
+                    let _ = tx.send(Ereignis { name, gedrueckt: ev.value() == 1 });
                 }
             }
         });
@@ -110,7 +117,7 @@ pub fn starten(tx: mpsc::Sender<String>) -> bool {
 
 // ================= Windows / macOS: rdev =================
 #[cfg(not(target_os = "linux"))]
-pub fn starten(tx: mpsc::Sender<String>) -> bool {
+pub fn starten(tx: mpsc::Sender<Ereignis>) -> bool {
     use rdev::{listen, EventType};
     use std::collections::HashSet;
     use std::sync::Mutex;
@@ -122,11 +129,13 @@ pub fn starten(tx: mpsc::Sender<String>) -> bool {
             EventType::KeyPress(k) => {
                 let name = format!("{:?}", k);
                 if gedrueckt.lock().unwrap().insert(name.clone()) {
-                    let _ = tx.send(name);
+                    let _ = tx.send(Ereignis { name, gedrueckt: true });
                 }
             }
             EventType::KeyRelease(k) => {
-                gedrueckt.lock().unwrap().remove(&format!("{:?}", k));
+                let name = format!("{:?}", k);
+                gedrueckt.lock().unwrap().remove(&name);
+                let _ = tx.send(Ereignis { name, gedrueckt: false });
             }
             _ => {}
         });

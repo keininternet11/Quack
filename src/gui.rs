@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, pos2, vec2, Color32, RichText, Rounding, Sense, Stroke};
 use rodio::{OutputStream, OutputStreamHandle};
 
-use crate::einstellungen::{self, Eingebaut, Einstellungen, Quelle, SoundEintrag};
+use crate::einstellungen::{self, Eingebaut, Einstellungen, Kombi, Quelle, SoundEintrag};
 use crate::klang::{self, Klang};
-use crate::system;
+use crate::system::{self, Status};
 use crate::tastatur::{self, anzeigename, normalisieren};
 
 // ---------- Farben ----------
@@ -33,7 +33,7 @@ pub fn starten() {
             .with_title("Quack")
             .with_inner_size([540.0, 760.0])
             .with_min_inner_size([420.0, 480.0])
-            .with_icon(icon()),
+            .with_icon(egui::IconData { rgba: crate::bild::ente_rgba(64, false), width: 64, height: 64 }),
         ..Default::default()
     };
     let _ = eframe::run_native("Quack", optionen, Box::new(|cc| Ok(Box::new(App::neu(cc)))));
@@ -51,11 +51,13 @@ struct App {
     gespeichert: Einstellungen,
     frage_schliessen: bool,
     schliessen_ok: bool,
-    laeuft: bool,
+    status: Status,
+    /// Wartet das Fenster gerade auf eine neue Pause-Tastenkombi?
+    kombi_aufnahme: bool,
     status_pruefen_ab: Instant,
     aufnahme: Option<usize>,
     loeschen_frage: Option<usize>,
-    rx: Option<mpsc::Receiver<String>>,
+    rx: Option<mpsc::Receiver<tastatur::Ereignis>>,
     audio: Option<(OutputStream, OutputStreamHandle)>,
     klang_cache: HashMap<Quelle, Option<Klang>>,
     autostart: bool,
@@ -83,7 +85,8 @@ impl App {
             e,
             frage_schliessen: false,
             schliessen_ok: false,
-            laeuft: system::laeuft(),
+            status: system::status(),
+            kombi_aufnahme: false,
             status_pruefen_ab: Instant::now() + Duration::from_millis(800),
             aufnahme: None,
             loeschen_frage: None,
@@ -115,9 +118,9 @@ impl App {
             return;
         }
         self.gespeichert = self.e.clone();
-        let lief = self.laeuft;
+        let lief = self.status != Status::Aus;
         std::thread::spawn(system::neu_starten);
-        self.laeuft = true;
+        self.status = Status::Aktiv;
         self.status_pruefen_ab = Instant::now() + Duration::from_millis(2500);
         self.melden(
             if lief {
@@ -265,29 +268,48 @@ impl App {
                     });
                 });
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let (punkt, text) = if self.laeuft {
-                        (GRUEN, "Quack läuft im Hintergrund")
-                    } else {
-                        (GRAU, "Quack ist aus")
+                ui.horizontal_wrapped(|ui| {
+                    let (punkt, text) = match self.status {
+                        Status::Aktiv => (GRUEN, "Quack läuft"),
+                        Status::Pausiert => (ORANGE, "Quack ist pausiert"),
+                        Status::Aus => (GRAU, "Quack ist aus"),
                     };
                     let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
                     ui.painter().circle_filled(r.center(), 6.0, punkt);
                     ui.label(RichText::new(text).strong().color(TINTE));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if self.laeuft {
-                            if knopf(ui, "Stoppen", KARTE).clicked() {
-                                std::thread::spawn(system::stoppen_sicher);
-                                self.laeuft = false;
-                                self.status_pruefen_ab = Instant::now() + Duration::from_millis(1200);
-                            }
-                        } else if knopf(ui, "Starten", GELB).clicked() {
-                            match system::im_hintergrund_starten() {
-                                Ok(()) => {
-                                    self.laeuft = true;
-                                    self.status_pruefen_ab = Instant::now() + Duration::from_millis(1500);
+                        match self.status {
+                            Status::Aus => {
+                                if knopf(ui, "Starten", GELB).clicked() {
+                                    match system::im_hintergrund_starten() {
+                                        Ok(()) => {
+                                            self.status = Status::Aktiv;
+                                            self.status_pruefen_ab = Instant::now() + Duration::from_millis(1500);
+                                        }
+                                        Err(err) => self.melden(format!("Konnte Quack nicht starten: {err}"), true),
+                                    }
                                 }
-                                Err(err) => self.melden(format!("Konnte Quack nicht starten: {err}"), true),
+                            }
+                            laufend => {
+                                if knopf(ui, "Stoppen", KARTE).clicked() {
+                                    std::thread::spawn(system::stoppen_sicher);
+                                    self.status = Status::Aus;
+                                    self.status_pruefen_ab = Instant::now() + Duration::from_millis(1200);
+                                }
+                                let (text, fill) = if laufend == Status::Pausiert {
+                                    ("Fortsetzen", GELB)
+                                } else {
+                                    ("Pausieren", KARTE)
+                                };
+                                let tipp = match &self.gespeichert.pause_kombi {
+                                    Some(k) => format!("Geht auch mit {}", k.anzeige()),
+                                    None => "Quack kurz stumm schalten".to_string(),
+                                };
+                                if knopf(ui, text, fill).on_hover_text(tipp).clicked() {
+                                    system::pause_umschalten();
+                                    self.status = if laufend == Status::Pausiert { Status::Aktiv } else { Status::Pausiert };
+                                    self.status_pruefen_ab = Instant::now() + Duration::from_millis(600);
+                                }
                             }
                         }
                     });
@@ -390,6 +412,37 @@ impl App {
                 aktion = Some(Aktion::Alle(alle_neu));
             }
 
+            // Lautstärke und Wartezeit dieses Sounds
+            egui::Grid::new(("regler", idx)).num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                let s = &mut self.e.sounds[idx];
+                ui.label("Lautstärke");
+                let mut prozent = (s.pegel * 100.0).round();
+                ui.spacing_mut().slider_width = (ui.available_width() - 80.0).max(100.0);
+                let antwort = ui
+                    .add(egui::Slider::new(&mut prozent, 0.0..=150.0).suffix(" %").integer())
+                    .on_hover_text("Lautstärke nur für diesen Sound (100 % = normal)");
+                if antwort.changed() {
+                    s.pegel = prozent / 100.0;
+                }
+                if antwort.drag_stopped() || (antwort.changed() && !antwort.dragged()) {
+                    aktion = Some(Aktion::Anhoeren);
+                }
+                ui.end_row();
+
+                ui.label("Wartezeit");
+                ui.spacing_mut().slider_width = (ui.available_width() - 80.0).max(100.0);
+                ui.add(
+                    egui::Slider::new(&mut s.wartezeit, 0.0..=10.0)
+                        .step_by(0.1)
+                        .fixed_decimals(1)
+                        .suffix(" s"),
+                )
+                .on_hover_text(
+                    "So lange kommt der Sound nach dem Abspielen nicht nochmal – auch wenn du die Taste öfter drückst. 0 = immer.",
+                );
+                ui.end_row();
+            });
+
             ui.add_space(4.0);
             ui.separator();
             if self.loeschen_frage == Some(idx) {
@@ -475,9 +528,9 @@ impl App {
         karte(ui, |ui| {
             ui.label(RichText::new("Allgemein").size(20.0).strong().color(TINTE));
             ui.horizontal(|ui| {
-                ui.label("Lautstärke");
+                ui.label("Gesamtlautstärke");
                 let mut prozent = (self.e.lautstaerke * 100.0).round();
-                ui.spacing_mut().slider_width = (ui.available_width() - 90.0).max(120.0);
+                ui.spacing_mut().slider_width = (ui.available_width() - 90.0).max(100.0);
                 let antwort = ui.add(egui::Slider::new(&mut prozent, 0.0..=100.0).suffix(" %").integer());
                 if antwort.changed() {
                     self.e.lautstaerke = prozent / 100.0;
@@ -486,7 +539,54 @@ impl App {
                     self.anhoeren(0);
                 }
             });
+
+            // Pause-Tastenkombi
+            ui.add_space(4.0);
+            ui.label(RichText::new("Pausieren per Tastenkombi").strong().color(TINTE));
+            if self.kombi_aufnahme {
+                egui::Frame::none()
+                    .fill(Color32::from_rgb(0xFF, 0xF1, 0xC2))
+                    .stroke(Stroke::new(2.0_f32, GELB))
+                    .rounding(Rounding::same(12.0))
+                    .inner_margin(egui::Margin::same(12.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(
+                            RichText::new("Drück jetzt die neue Tastenkombi, z. B. Strg + Alt + P. Mit Esc brichst du ab.")
+                                .color(TINTE),
+                        );
+                        if knopf(ui, "Abbrechen", KARTE).clicked() {
+                            self.kombi_aufnahme = false;
+                        }
+                    });
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    let mut an = self.e.pause_kombi.is_some();
+                    if ui.checkbox(&mut an, "An").on_hover_text("Tastenkombi an/aus").changed() {
+                        self.e.pause_kombi = if an { Some(Kombi::standard()) } else { None };
+                    }
+                    match &self.e.pause_kombi {
+                        Some(k) => {
+                            chip(ui, &k.anzeige(), Color32::from_rgb(0xFF, 0xF1, 0xC2), false);
+                            if knopf(ui, "Ändern", KARTE).clicked() {
+                                self.kombi_aufnahme = true;
+                                self.aufnahme = None;
+                            }
+                        }
+                        None => {
+                            ui.label(RichText::new("aus").color(GRAU));
+                        }
+                    }
+                });
+                ui.label(
+                    RichText::new("Schaltet Quack stumm und wieder an – überall, ohne das Fenster zu öffnen. Ein kurzer Ton sagt dir, ob Quack gerade an oder aus ist.")
+                        .size(13.5)
+                        .color(GRAU),
+                );
+            }
+
             if system::AUTOSTART_MOEGLICH {
+                ui.add_space(4.0);
                 let mut an = self.autostart;
                 if ui
                     .checkbox(&mut an, "Mit Windows starten (unsichtbar im Hintergrund)")
@@ -533,12 +633,49 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // Läuft Quack im Hintergrund?
         if Instant::now() >= self.status_pruefen_ab {
-            self.laeuft = system::laeuft();
+            self.status = system::status();
             self.status_pruefen_ab = Instant::now() + Duration::from_millis(1000);
         }
 
+        // Neue Pause-Tastenkombi aufnehmen (aus den Tasten, die das Fenster bekommt)
+        if self.kombi_aufnahme {
+            let gefunden = ctx.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
+                    _ => None,
+                })
+            });
+            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_))));
+            if let Some((key, m)) = gefunden {
+                if key == egui::Key::Escape {
+                    self.kombi_aufnahme = false;
+                } else if !(m.ctrl || m.alt) {
+                    self.melden("Bitte mit Strg oder Alt zusammen drücken, z. B. Strg + Alt + P.", true);
+                } else {
+                    let mut zusatz = std::collections::BTreeSet::new();
+                    if m.ctrl {
+                        zusatz.insert("ctrl".to_string());
+                    }
+                    if m.alt {
+                        zusatz.insert("alt".to_string());
+                    }
+                    if m.shift {
+                        zusatz.insert("shift".to_string());
+                    }
+                    let k = Kombi { zusatz, taste: normalisieren(&egui_taste(key)) };
+                    self.melden(format!("Neue Tastenkombi: {}. Klick unten auf Speichern.", k.anzeige()), false);
+                    self.e.pause_kombi = Some(k);
+                    self.kombi_aufnahme = false;
+                }
+            }
+        }
+
         // Gedrückte Tasten (nur während einer Aufnahme)
-        let vom_hook: Vec<String> = self.rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        let vom_hook: Vec<String> = self
+            .rx
+            .as_ref()
+            .map(|rx| rx.try_iter().filter(|e| e.gedrueckt).map(|e| e.name).collect())
+            .unwrap_or_default();
         if let Some(nr) = self.aufnahme.filter(|i| *i < self.e.sounds.len()) {
             // Zweiter Weg: Tasten, die das Fenster selbst bekommt (falls der Hook nichts liefert)
             let mut vom_fenster: Vec<String> = ctx.input(|i| {
@@ -582,11 +719,14 @@ impl eframe::App for App {
             self.mods_vorher = ctx.input(|i| i.modifiers);
         }
 
-        let schnell = self.aufnahme.is_some() || self.hops.map_or(false, |t| t.elapsed().as_secs_f32() < 0.4);
+        let schnell = self.aufnahme.is_some() || self.kombi_aufnahme || self.hops.map_or(false, |t| t.elapsed().as_secs_f32() < 0.4);
         ctx.request_repaint_after(Duration::from_millis(if schnell { 33 } else { 500 }));
 
         // Strg+S = Speichern
-        if self.aufnahme.is_none() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)) {
+        if self.aufnahme.is_none()
+            && !self.kombi_aufnahme
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S))
+        {
             self.speichern_und_uebernehmen();
         }
 
@@ -840,38 +980,6 @@ fn ente_malen(p: &egui::Painter, r: egui::Rect, hops: f32) {
     // Auge
     p.circle_filled(c + vec2(19.0, -21.0), 2.8, TINTE);
     p.circle_filled(c + vec2(20.0, -22.0), 1.0, Color32::WHITE);
-}
-
-/// Fenster-Icon: kleine Ente, per Code gezeichnet.
-fn icon() -> egui::IconData {
-    let g = 64usize;
-    let mut rgba = vec![0u8; g * g * 4];
-    let kreis = |x: f32, y: f32, cx: f32, cy: f32, r: f32| (x - cx).powi(2) + (y - cy).powi(2) <= r * r;
-    for y in 0..g {
-        for x in 0..g {
-            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            let farbe: Option<[u8; 3]> = if kreis(fx, fy, 41.0, 20.0, 3.2) {
-                Some([0x10, 0x26, 0x3D])
-            } else if fx > 47.0 && fx < 62.0 && fy > 19.0 + (fx - 47.0) * 0.05 && fy < 29.0 - (fx - 47.0) * 0.25 {
-                Some([0xFF, 0x8A, 0x1F])
-            } else if kreis(fx, fy, 39.0, 23.0, 12.5) {
-                Some([0xFF, 0xC9, 0x28])
-            } else if kreis(fx, fy, 27.0, 42.0, 8.5) {
-                Some([0xF2, 0xA9, 0x00])
-            } else if kreis(fx, fy, 22.0, 41.0, 16.0) || kreis(fx, fy, 37.0, 42.0, 15.0) {
-                Some([0xFF, 0xC9, 0x28])
-            } else if fy > 52.0 && fy < 60.0 && fx > 4.0 && fx < 60.0 {
-                Some([0x3A, 0xA6, 0xC9])
-            } else {
-                None
-            };
-            if let Some([r, gg, b]) = farbe {
-                let i = (y * g + x) * 4;
-                rgba[i..i + 4].copy_from_slice(&[r, gg, b, 255]);
-            }
-        }
-    }
-    egui::IconData { rgba, width: g as u32, height: g as u32 }
 }
 
 /// Name einer Taste, die das Fenster selbst bekommen hat – so wie der Tastatur-Hook sie nennt.

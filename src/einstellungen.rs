@@ -8,10 +8,14 @@
 //!   quelle: eingebaut:ente        (oder: datei:sounds/meinsound.mp3)
 //!   tasten: q space
 //!   alle: nein                    (ja = bei allen Tasten ohne eigenen Sound)
+//!   pegel: 100                    (Lautstärke dieses Sounds in %)
+//!   wartezeit: 0.0                (Sekunden, bevor der Sound wieder kommen darf)
+//!
+//! Dazu oben: pause_kombi: ctrl+alt+q   (oder: aus)
 //!
 //! Ältere Dateien (Version 1/2) werden beim Laden automatisch umgewandelt.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -93,11 +97,81 @@ pub struct SoundEintrag {
     pub tasten: HashSet<String>,
     /// Kommt bei allen Tasten, die keinen eigenen Sound haben.
     pub alle: bool,
+    /// Lautstärke dieses Sounds (1.0 = 100 %), wird mit der Gesamtlautstärke verrechnet.
+    pub pegel: f32,
+    /// So viele Sekunden muss der Sound warten, bevor er wieder abgespielt wird.
+    pub wartezeit: f32,
 }
 
 impl SoundEintrag {
     pub fn neu(name: impl Into<String>, quelle: Quelle) -> Self {
-        SoundEintrag { name: name.into(), quelle, tasten: HashSet::new(), alle: false }
+        SoundEintrag { name: name.into(), quelle, tasten: HashSet::new(), alle: false, pegel: 1.0, wartezeit: 0.0 }
+    }
+}
+
+/// Eine Tastenkombination wie Strg + Alt + Q.
+/// Zusatztasten: "ctrl", "alt" (nur linke Alt-Taste), "altgr", "shift", "meta".
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Kombi {
+    pub zusatz: BTreeSet<String>,
+    pub taste: String,
+}
+
+pub const ZUSATZ_REIHENFOLGE: [&str; 5] = ["ctrl", "alt", "altgr", "shift", "meta"];
+
+impl Kombi {
+    pub fn standard() -> Kombi {
+        Kombi { zusatz: ["ctrl", "alt"].iter().map(|s| s.to_string()).collect(), taste: "q".into() }
+    }
+
+    /// Zu welcher Zusatztaste gehört dieser Tastenname? (z. B. "leftctrl" -> "ctrl")
+    pub fn zusatz_von(name: &str) -> Option<&'static str> {
+        match name {
+            "leftctrl" | "rightctrl" => Some("ctrl"),
+            "leftalt" => Some("alt"),
+            "rightalt" => Some("altgr"),
+            "leftshift" | "rightshift" => Some("shift"),
+            "leftmeta" | "rightmeta" => Some("meta"),
+            _ => None,
+        }
+    }
+
+    pub fn als_text(&self) -> String {
+        let mut teile: Vec<String> = ZUSATZ_REIHENFOLGE
+            .iter()
+            .filter(|z| self.zusatz.contains(**z))
+            .map(|z| z.to_string())
+            .collect();
+        teile.push(self.taste.clone());
+        teile.join("+")
+    }
+
+    fn aus_text(t: &str) -> Option<Kombi> {
+        let teile: Vec<&str> = t.split('+').map(str::trim).filter(|s| !s.is_empty()).collect();
+        let (taste, zusatz) = teile.split_last()?;
+        let zusatz: BTreeSet<String> = zusatz
+            .iter()
+            .map(|z| z.to_lowercase())
+            .filter(|z| ZUSATZ_REIHENFOLGE.contains(&z.as_str()))
+            .collect();
+        Some(Kombi { zusatz, taste: normalisieren(taste) })
+    }
+
+    /// Schöne Anzeige, z. B. "Strg + Alt + Q".
+    pub fn anzeige(&self) -> String {
+        let mut teile: Vec<String> = ZUSATZ_REIHENFOLGE
+            .iter()
+            .filter(|z| self.zusatz.contains(**z))
+            .map(|z| match *z {
+                "ctrl" => "Strg".to_string(),
+                "alt" => "Alt".to_string(),
+                "altgr" => "AltGr".to_string(),
+                "shift" => "Shift".to_string(),
+                _ => "Windows".to_string(),
+            })
+            .collect();
+        teile.push(crate::tastatur::anzeigename(&self.taste));
+        teile.join(" + ")
     }
 }
 
@@ -106,6 +180,8 @@ pub struct Einstellungen {
     pub sounds: Vec<SoundEintrag>,
     /// 0.0 bis 1.0
     pub lautstaerke: f32,
+    /// Tastenkombi zum Pausieren/Fortsetzen (None = aus)
+    pub pause_kombi: Option<Kombi>,
 }
 
 pub fn liste(set: &HashSet<String>, trenner: &str) -> String {
@@ -124,18 +200,24 @@ impl Einstellungen {
         ente.tasten = tasten(&["q", "space"]);
         let mut clip = SoundEintrag::neu(Eingebaut::Clip.name(), Quelle::Eingebaut(Eingebaut::Clip));
         clip.tasten = tasten(&["backspace"]);
-        Einstellungen { sounds: vec![ente, clip], lautstaerke: 0.8 }
+        Einstellungen { sounds: vec![ente, clip], lautstaerke: 0.8, pause_kombi: Some(Kombi::standard()) }
     }
 
     pub fn als_text(&self) -> String {
         let mut t = String::from("# Quack-Einstellungen\n");
         t += &format!("lautstaerke: {}\n", (self.lautstaerke * 100.0).round() as i32);
+        t += &format!(
+            "pause_kombi: {}\n",
+            self.pause_kombi.as_ref().map(|k| k.als_text()).unwrap_or_else(|| "aus".into())
+        );
         for s in &self.sounds {
             t += "\n[sound]\n";
             t += &format!("name: {}\n", s.name.replace('\n', " "));
             t += &format!("quelle: {}\n", s.quelle.als_text());
             t += &format!("tasten: {}\n", liste(&s.tasten, " "));
             t += &format!("alle: {}\n", if s.alle { "ja" } else { "nein" });
+            t += &format!("pegel: {}\n", (s.pegel * 100.0).round() as i32);
+            t += &format!("wartezeit: {:.1}\n", s.wartezeit);
         }
         t
     }
@@ -212,7 +294,7 @@ fn wert<'a>(zeile: &'a str, schluessel: &str) -> Option<&'a str> {
 }
 
 fn laden_neu(text: &str) -> Einstellungen {
-    let mut e = Einstellungen { sounds: Vec::new(), lautstaerke: 0.8 };
+    let mut e = Einstellungen { sounds: Vec::new(), lautstaerke: 0.8, pause_kombi: Some(Kombi::standard()) };
     for zeile in text.lines().map(str::trim) {
         if zeile.is_empty() || zeile.starts_with('#') {
             continue;
@@ -221,9 +303,13 @@ fn laden_neu(text: &str) -> Einstellungen {
             e.sounds.push(SoundEintrag::neu("Sound", Quelle::Eingebaut(Eingebaut::Ente)));
             continue;
         }
-        if let Some(v) = wert(zeile, "lautstaerke") {
-            if let Ok(v) = v.parse::<f32>() {
-                e.lautstaerke = (v / 100.0).clamp(0.0, 1.0);
+        if e.sounds.is_empty() {
+            if let Some(v) = wert(zeile, "lautstaerke") {
+                if let Ok(v) = v.parse::<f32>() {
+                    e.lautstaerke = (v / 100.0).clamp(0.0, 1.0);
+                }
+            } else if let Some(v) = wert(zeile, "pause_kombi") {
+                e.pause_kombi = if v.eq_ignore_ascii_case("aus") { None } else { Kombi::aus_text(v) };
             }
             continue;
         }
@@ -236,6 +322,14 @@ fn laden_neu(text: &str) -> Einstellungen {
             s.tasten = v.split_whitespace().map(normalisieren).collect();
         } else if let Some(v) = wert(zeile, "alle") {
             s.alle = v.eq_ignore_ascii_case("ja");
+        } else if let Some(v) = wert(zeile, "pegel") {
+            if let Ok(v) = v.parse::<f32>() {
+                s.pegel = (v / 100.0).clamp(0.0, 2.0);
+            }
+        } else if let Some(v) = wert(zeile, "wartezeit") {
+            if let Ok(v) = v.replace(',', ".").parse::<f32>() {
+                s.wartezeit = v.clamp(0.0, 60.0);
+            }
         }
     }
     // Sicherheitshalber: eine Taste nur bei einem Sound, nur ein "alle"
@@ -310,7 +404,7 @@ fn laden_alt(text: &str) -> Einstellungen {
     s1.alle = alle;
     let mut s2 = SoundEintrag::neu(n2, q2);
     s2.tasten = tasten2;
-    Einstellungen { sounds: vec![s1, s2], lautstaerke }
+    Einstellungen { sounds: vec![s1, s2], lautstaerke, pause_kombi: Some(Kombi::standard()) }
 }
 
 pub fn speichern(e: &Einstellungen) -> std::io::Result<()> {
@@ -340,4 +434,30 @@ fn aufraeumen(e: &Einstellungen) {
 
 pub fn zeit() -> Option<SystemTime> {
     std::fs::metadata(pfad()).and_then(|m| m.modified()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn speichern_und_laden_ergibt_dasselbe() {
+        let mut e = Einstellungen::standard();
+        e.sounds[0].pegel = 1.3;
+        e.sounds[1].wartezeit = 2.5;
+        e.pause_kombi = Some(Kombi::aus_text("ctrl+alt+p").unwrap());
+        let zurueck = laden_neu(&e.als_text());
+        assert_eq!(zurueck, e);
+        let mut aus = e.clone();
+        aus.pause_kombi = None;
+        assert_eq!(laden_neu(&aus.als_text()), aus);
+    }
+
+    #[test]
+    fn kombi_text_und_anzeige() {
+        let k = Kombi::standard();
+        assert_eq!(k.als_text(), "ctrl+alt+q");
+        assert_eq!(k.anzeige(), "Strg + Alt + Q");
+        assert_eq!(Kombi::zusatz_von("rightalt"), Some("altgr"));
+    }
 }

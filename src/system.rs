@@ -1,20 +1,38 @@
 //! Alles rund ums Betriebssystem: Hintergrund-Prozess, Autostart, Konsole, Links öffnen.
 
 use std::net::UdpSocket;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::Arc;
 use std::time::Duration;
 
-/// Lokaler Port, der als "Quack läuft schon"-Sperre und Stopp-Kanal dient.
-/// Nur 127.0.0.1 – keine Verbindung nach außen.
+/// Lokaler Port, der als "Quack läuft schon"-Sperre und als Kanal für Befehle dient
+/// (Stoppen, Pausieren, Status). Nur 127.0.0.1 – keine Verbindung nach außen.
 pub const SPERR_PORT: u16 = 47_831;
 const STOPP_NACHRICHT: &[u8] = b"quack-stopp";
+const PAUSE_NACHRICHT: &[u8] = b"quack-pause";
+const STATUS_NACHRICHT: &[u8] = b"quack-status";
+
+/// Befehle an den laufenden Quak-Motor.
+pub enum Befehl {
+    PauseUmschalten,
+    Beenden,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Status {
+    Aus,
+    Aktiv,
+    Pausiert,
+}
 
 pub fn laeuft() -> bool {
     UdpSocket::bind(("127.0.0.1", SPERR_PORT)).is_err()
 }
 
 /// Holt sich die Sperre. `None` = Quack läuft schon.
-/// Hört außerdem auf eine Stopp-Nachricht und beendet dann das Programm.
-pub fn sperre_holen() -> Option<UdpSocket> {
+/// Hört außerdem auf Befehle von außen (Fenster, "quack --stoppen").
+pub fn sperre_holen(befehle: Sender<Befehl>, pausiert: Arc<AtomicBool>) -> Option<UdpSocket> {
     // ein paar Versuche, falls das Quack-Fenster gerade kurz den Status prüft
     let mut s = None;
     for _ in 0..4 {
@@ -30,9 +48,18 @@ pub fn sperre_holen() -> Option<UdpSocket> {
             let mut buf = [0u8; 32];
             loop {
                 match lauscher.recv_from(&mut buf) {
-                    Ok((n, _)) if &buf[..n] == STOPP_NACHRICHT => std::process::exit(0),
-                    Ok(_) => {}
-                    Err(_) => std::thread::sleep(Duration::from_millis(200)),
+                    Ok((n, absender)) => match &buf[..n] {
+                        STOPP_NACHRICHT => std::process::exit(0),
+                        PAUSE_NACHRICHT => {
+                            let _ = befehle.send(Befehl::PauseUmschalten);
+                        }
+                        STATUS_NACHRICHT => {
+                            let antwort: &[u8] = if pausiert.load(Ordering::SeqCst) { b"pausiert" } else { b"aktiv" };
+                            let _ = lauscher.send_to(antwort, absender);
+                        }
+                        _ => {}
+                    },
+                    Err(_) => std::thread::sleep(Duration::from_millis(100)),
                 }
             }
         });
@@ -40,11 +67,34 @@ pub fn sperre_holen() -> Option<UdpSocket> {
     Some(s)
 }
 
+fn senden(nachricht: &[u8]) -> Option<UdpSocket> {
+    let s = UdpSocket::bind(("127.0.0.1", 0)).ok()?;
+    s.connect(("127.0.0.1", SPERR_PORT)).ok()?;
+    s.send(nachricht).ok()?;
+    Some(s)
+}
+
 /// Bittet ein laufendes Quack, sich zu beenden.
 pub fn stoppen() {
-    if let Ok(s) = UdpSocket::bind(("127.0.0.1", 0)) {
-        let _ = s.send_to(STOPP_NACHRICHT, ("127.0.0.1", SPERR_PORT));
+    let _ = senden(STOPP_NACHRICHT);
+}
+
+/// Pausiert ein laufendes Quack bzw. setzt es fort.
+pub fn pause_umschalten() {
+    let _ = senden(PAUSE_NACHRICHT);
+}
+
+/// Fragt den laufenden Quak-Motor, wie es ihm geht.
+pub fn status() -> Status {
+    if let Some(s) = senden(STATUS_NACHRICHT) {
+        let _ = s.set_read_timeout(Some(Duration::from_millis(250)));
+        let mut buf = [0u8; 16];
+        if let Ok(n) = s.recv(&mut buf) {
+            return if &buf[..n] == b"pausiert" { Status::Pausiert } else { Status::Aktiv };
+        }
     }
+    // Keine Antwort (z. B. ältere Quack-Version): nur prüfen, ob der Port belegt ist
+    if laeuft() { Status::Aktiv } else { Status::Aus }
 }
 
 /// Stoppt Quack und wartet, bis es wirklich aus ist (notfalls hart beenden).
@@ -105,6 +155,17 @@ pub fn im_hintergrund_starten() -> std::io::Result<()> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .map(|_| ())
+}
+
+/// Öffnet das Quack-Fenster (neuer Prozess derselben exe ohne Angaben).
+pub fn fenster_oeffnen() {
+    if let Ok(exe) = std::env::current_exe() {
+        let mut cmd = std::process::Command::new(&exe);
+        if let Some(d) = exe.parent() {
+            cmd.current_dir(d);
+        }
+        let _ = cmd.spawn();
+    }
 }
 
 /// Öffnet eine Datei oder Webseite mit dem Standardprogramm.
@@ -189,3 +250,22 @@ pub fn konsole_anhaengen() {
 
 #[cfg(not(windows))]
 pub fn konsole_anhaengen() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_und_pause_ueber_udp() {
+        assert!(status() == Status::Aus);
+        let pausiert = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _sperre = sperre_holen(tx, pausiert.clone()).expect("Sperre");
+        assert!(laeuft());
+        assert!(status() == Status::Aktiv);
+        pause_umschalten();
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(1)), Ok(Befehl::PauseUmschalten)));
+        pausiert.store(true, Ordering::SeqCst);
+        assert!(status() == Status::Pausiert);
+    }
+}

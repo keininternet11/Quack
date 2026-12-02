@@ -61,6 +61,22 @@ impl Klang {
     }
 }
 
+/// Kurzer Hinweiston beim Pausieren (tief) und Fortsetzen (hoch).
+pub fn piep(hoch: bool) -> Klang {
+    let sr = SAMPLE_RATE as f32;
+    let toene: [f32; 2] = if hoch { [660.0, 990.0] } else { [990.0, 660.0] };
+    let mut out = Vec::new();
+    for f in toene {
+        let n = (sr * 0.09) as usize;
+        for i in 0..n {
+            let t = i as f32 / sr;
+            let huelle = (i as f32 / 200.0).min(1.0) * (1.0 - i as f32 / n as f32).powf(0.6);
+            out.push((t * f * std::f32::consts::TAU).sin() * huelle * 0.35);
+        }
+    }
+    Klang::Synth(Arc::new(out))
+}
+
 /// Kopiert eine Sounddatei in den Quack-Ordner (sounds\) und gibt die neue Quelle zurück.
 pub fn datei_hinzufuegen(quelle: &Path) -> Result<Quelle, String> {
     let bytes = std::fs::read(quelle).map_err(|e| format!("Datei lässt sich nicht lesen: {e}"))?;

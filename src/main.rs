@@ -13,20 +13,26 @@
 // Unter Windows ohne schwarzes Konsolenfenster starten
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod bild;
 mod einstellungen;
 mod gui;
 mod klang;
 mod system;
 mod tastatur;
+#[cfg(any(windows, target_os = "linux"))]
+mod tray;
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rodio::OutputStream;
 
-use einstellungen::{Eingebaut, Einstellungen, Quelle, SoundEintrag};
+use einstellungen::{Eingebaut, Einstellungen, Kombi, Quelle, SoundEintrag};
 use klang::Klang;
+use system::Befehl;
 use tastatur::normalisieren;
 
 fn main() {
@@ -104,11 +110,14 @@ fn quaken_lassen(
     hintergrund: bool,
     ueberschreiben: impl Fn(&mut Einstellungen),
 ) {
+    let pausiert = Arc::new(AtomicBool::new(false));
+    let (befehl_tx, befehl_rx) = mpsc::channel::<Befehl>();
+
     // Nur eine Quack-Instanz gleichzeitig (sonst quakt es doppelt)
     let _sperre = if learn {
         None
     } else {
-        match system::sperre_holen() {
+        match system::sperre_holen(befehl_tx.clone(), pausiert.clone()) {
             Some(s) => Some(s),
             None => {
                 if !hintergrund {
@@ -131,8 +140,9 @@ fn quaken_lassen(
             .collect()
     };
     let mut klaenge = lade(&aktuell);
+    let mut zuletzt_gespielt: Vec<Option<Instant>> = vec![None; aktuell.sounds.len()];
 
-    let (tx, rx) = mpsc::channel::<String>();
+    let (tx, rx) = mpsc::channel::<tastatur::Ereignis>();
     if !tastatur::starten(tx) {
         eprintln!(
             "Keine Tastatur lesbar! Du musst in der Gruppe 'input' sein:\n  \
@@ -141,33 +151,84 @@ fn quaken_lassen(
         return;
     }
 
+    // Taskleisten-Symbol (nur Windows, nur im Hintergrund-Betrieb)
+    #[cfg(windows)]
+    if hintergrund {
+        tray::starten(befehl_tx.clone(), pausiert.clone());
+    }
+
     if learn {
         println!("Lern-Modus: Drück Tasten, ich zeig dir ihre Namen. (Strg+C zum Beenden)");
     } else if !hintergrund {
         for (i, s) in aktuell.sounds.iter().enumerate() {
             println!("🦆 {} bei: {}", s.name, aktuell.beschreibung(i));
         }
+        if let Some(k) = &aktuell.pause_kombi {
+            println!("   Pausieren/Fortsetzen: {}", k.anzeige());
+        }
         println!("   (Strg+C zum Beenden)");
     }
 
     let mut letzte_zeit = einstellungen::zeit();
     let mut letzter_check = Instant::now();
+    // Welche Tasten gerade gedrückt gehalten werden (für Tastenkombis)
+    let mut gehalten: HashSet<String> = HashSet::new();
+
+    let umschalten = |pausiert: &AtomicBool| {
+        let jetzt_pausiert = !pausiert.load(Ordering::SeqCst);
+        pausiert.store(jetzt_pausiert, Ordering::SeqCst);
+        klang::piep(!jetzt_pausiert).abspielen(&handle, 0.8);
+    };
 
     loop {
-        match rx.recv_timeout(Duration::from_millis(500)) {
-            Ok(name) => {
-                let name = normalisieren(&name);
-                if learn {
-                    println!("Taste: {name}");
-                    if let Some(k) = klaenge.first() {
-                        k.abspielen(&handle, aktuell.lautstaerke);
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(ev) => {
+                let name = normalisieren(&ev.name);
+                if !ev.gedrueckt {
+                    gehalten.remove(&name);
+                } else {
+                    gehalten.insert(name.clone());
+                    // Pause-Tastenkombi?
+                    let kombi_getroffen = aktuell.pause_kombi.as_ref().map_or(false, |k| {
+                        let zusatz: std::collections::BTreeSet<String> = gehalten
+                            .iter()
+                            .filter_map(|t| Kombi::zusatz_von(t))
+                            .map(String::from)
+                            .collect();
+                        k.taste == name && k.zusatz == zusatz
+                    });
+                    if kombi_getroffen && !learn {
+                        umschalten(&pausiert);
+                    } else if learn {
+                        println!("Taste: {name}");
+                        if let Some(k) = klaenge.first() {
+                            k.abspielen(&handle, aktuell.lautstaerke);
+                        }
+                    } else if !pausiert.load(Ordering::SeqCst) {
+                        if let Some(i) = aktuell.sound_fuer(&name) {
+                            let s = &aktuell.sounds[i];
+                            let frei = zuletzt_gespielt[i]
+                                .map_or(true, |t| t.elapsed().as_secs_f32() >= s.wartezeit);
+                            if frei {
+                                if let Some(k) = klaenge.get(i) {
+                                    k.abspielen(&handle, aktuell.lautstaerke * s.pegel);
+                                    zuletzt_gespielt[i] = Some(Instant::now());
+                                }
+                            }
+                        }
                     }
-                } else if let Some(k) = aktuell.sound_fuer(&name).and_then(|i| klaenge.get(i)) {
-                    k.abspielen(&handle, aktuell.lautstaerke);
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+
+        // Befehle von außen (Fenster, Taskleiste)
+        while let Ok(b) = befehl_rx.try_recv() {
+            match b {
+                Befehl::PauseUmschalten => umschalten(&pausiert),
+                Befehl::Beenden => std::process::exit(0),
+            }
         }
 
         // Einstellungen geändert (z. B. im Quack-Fenster)? -> sofort übernehmen
@@ -179,6 +240,7 @@ fn quaken_lassen(
                 if let Some(mut neu) = einstellungen::laden() {
                     ueberschreiben(&mut neu);
                     klaenge = lade(&neu);
+                    zuletzt_gespielt = vec![None; neu.sounds.len()];
                     aktuell = neu;
                 }
             }
