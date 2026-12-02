@@ -62,7 +62,7 @@ Function TastenSeite
   !insertmacro MUI_HEADER_TEXT "Tasten auswählen" "Bei welchen Tasten soll dein PC quaken?"
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateLabel} 0 0 100% 36u "Gib die Tasten mit Leerzeichen getrennt ein, z. B. $\"q space enter$\".$\r$\nSondertasten: space, enter, esc, tab, leftshift, leftctrl, up, down, left, right …$\r$\nMit $\"--all$\" quakt es bei jeder Taste. Später änderst du alles bequem im Quack-Fenster."
+  ${NSD_CreateLabel} 0 0 100% 36u "Bei welchen Tasten soll die Ente quaken? Mit Leerzeichen getrennt, z. B. $\"q space$\".$\r$\nSondertasten: space, enter, esc, tab, leftshift, leftctrl, up, down, left, right …$\r$\nMit $\"--all$\" quakt es bei jeder Taste. Später änderst du alles bequem im Quack-Fenster."
   Pop $0
   ${NSD_CreateText} 0 44u 100% 13u "$Tasten"
   Pop $TastenFeld
@@ -100,10 +100,6 @@ Section "Quack (Programm + Entensound)" SecMain
 
   SetOutPath "$INSTDIR"
   File "quack.exe"
-  File "quack.wav"
-  !if /FileExists "quack2.wav"
-    File "quack2.wav"
-  !endif
   File "LIESMICH.txt"
   File "Anleitung.html"
   File "Quack Einstellungen.exe"
@@ -187,6 +183,7 @@ Section "Uninstall"
   Delete "$APPDATA\Quack\sound1.mp3"
   Delete "$APPDATA\Quack\sound2.wav"
   Delete "$APPDATA\Quack\sound2.mp3"
+  RMDir /r "$APPDATA\Quack\sounds"
   RMDir "$APPDATA\Quack"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
   DeleteRegKey HKCU "${UNINSTKEY}"

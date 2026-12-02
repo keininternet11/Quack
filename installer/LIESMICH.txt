@@ -6,8 +6,9 @@ Quack lässt deinen PC quaken, wenn du bestimmte Tasten drückst.
 Es läuft unsichtbar im Hintergrund und funktioniert in jedem
 Programm, egal ob Browser, Discord oder Spiel.
 
-Es gibt zwei Sounds: Sound 1 ist eine Ente, Sound 2 kommt
-standardmäßig bei der Rücktaste (Backspace).
+Du kannst beliebig viele Sounds haben, jeder mit eigenen
+Tasten. Am Anfang gibt es zwei: die Ente (Q und Leertaste) und
+"Kann es sein …" (Rücktaste).
 
 
 --------------------------------------------------------------
@@ -30,7 +31,7 @@ Admin-Rechte brauchst du nicht. Quack wird hier installiert:
    %LOCALAPPDATA%\Programs\Quack
 
 Bei einem Update installierst du einfach über die alte Version
-drüber. Deine Einstellungen bleiben erhalten.
+drüber. Deine Einstellungen und Sounds bleiben erhalten.
 
 Wird das Setup komplett blockiert ("Eine Anwendungssteuerungs-
 richtlinie hat diese Datei blockiert"), ist die "Intelligente
@@ -44,41 +45,50 @@ App-Steuerung" von Windows an. Ausschalten unter:
 --------------------------------------------------------------
 
 Öffnen: Startmenü -> "Quack" (oder das Enten-Symbol auf dem
-Desktop). Im Fenster stellst du alles ein:
+Desktop).
 
    Oben
       Zeigt, ob Quack gerade läuft. Mit "Starten" und
       "Stoppen" schaltest du es an und aus. Klick auf die
       Ente, dann quakt sie.
 
-   Sound 1 und Sound 2
-      Jede Taste wird als Kärtchen angezeigt.
-      x                 entfernt die Taste
-      + Tasten aufnehmen  einfach die gewünschten Tasten auf
-                        der Tastatur drücken, sie erscheinen
-                        sofort. Danach auf "Fertig" klicken.
-      Alle entfernen    nimmt alle Tasten des Sounds weg
-      Bei allen anderen Tasten quaken  (nur Sound 1)
-                        Sound 1 kommt bei jeder Taste, die
-                        nicht Sound 2 hat.
-      Anhören           spielt den Sound ab
-      Eigenen Sound wählen …  eine WAV- oder MP3-Datei
-                        aussuchen
-      Standard-Sound    zurück zum Original
+   Deine Sounds
+      Jeder Sound hat eine eigene Karte mit eigener Farbe:
+      Name                  oben ins Feld klicken zum Umbenennen
+      x                     entfernt eine Taste
+      + Tasten aufnehmen    einfach die gewünschten Tasten auf
+                            der Tastatur drücken, sie erscheinen
+                            sofort. Danach auf "Fertig" klicken.
+      Alle entfernen        nimmt alle Tasten dieses Sounds weg
+      Bei allen anderen Tasten
+                            der Sound kommt bei jeder Taste, die
+                            keinen eigenen Sound hat (geht nur
+                            bei einem Sound)
+      Anhören               spielt den Sound ab
+      Andere Datei …        anderer Sound für dieselben Tasten
+      Löschen               entfernt den Sound (mit Nachfrage)
+
+   Neuer Sound
+      + Eigene Datei (WAV/MP3) …  eine Sounddatei vom PC
+      + Eingebauter Sound …       Ente, "Kann es sein …" oder
+                                  Synth-Quak
+      Nach dem Hinzufügen läuft direkt die Aufnahme: drück die
+      Tasten für den neuen Sound und klick auf "Fertig".
 
    Allgemein
-      Lautstärke        von 0 bis 100 %
+      Lautstärke           von 0 bis 100 %
       Mit Windows starten  Quack startet bei jeder Anmeldung
-                        unsichtbar im Hintergrund
+                           unsichtbar im Hintergrund
 
-Unten im Fenster ist der Knopf "Speichern" (oder Strg+S).
-Erst damit gelten deine Änderungen: Quack speichert sie und
-übernimmt sie sofort, du musst nichts neu starten.
-Mit "Verwerfen" machst du ungespeicherte Änderungen rückgängig.
-Schließt du das Fenster vorher, fragt Quack nach.
+   Speichern (unten)
+      Erst mit "Speichern" (oder Strg+S) gelten deine
+      Änderungen. Quack übernimmt sie sofort, du musst nichts
+      neu starten. Mit "Verwerfen" machst du ungespeicherte
+      Änderungen rückgängig. Schließt du das Fenster vorher,
+      fragt Quack nach.
 
 Jede Taste hat höchstens einen Sound. Gibst du einer Taste
-Sound 2, verliert sie Sound 1 automatisch (und umgekehrt).
+einen anderen Sound, verliert sie den alten automatisch.
 
 Das Fenster kannst du einfach schließen. Quack läuft im
 Hintergrund weiter, bis du auf "Stoppen" klickst.
@@ -98,8 +108,8 @@ Hintergrund weiter, bis du auf "Stoppen" klickst.
 4. EIGENE SOUNDS
 --------------------------------------------------------------
 
-Am einfachsten im Quack-Fenster: "Eigenen Sound wählen …"
-bei Sound 1 oder Sound 2. Quack merkt sich eine Kopie, du
+Im Quack-Fenster bei "Neuer Sound" auf "+ Eigene Datei
+(WAV/MP3) …" klicken. Quack speichert sich eine Kopie, du
 kannst die Originaldatei danach also verschieben oder löschen.
 
 Tipp: Der Sound sollte kurz sein und keine Stille am Anfang
@@ -113,10 +123,15 @@ haben, sonst kommt das Quaken verzögert.
 Kein Ton
    -> Steht oben im Quack-Fenster "Quack läuft"? Sonst auf
       "Starten" klicken.
+   -> Hast du nach deinen Änderungen auf "Speichern" geklickt?
    -> Ist das richtige Ausgabegerät (Lautsprecher/Headset) in
       Windows als Standard eingestellt? Quack spielt immer über
       das Standardgerät.
    -> Ist die Lautstärke im Quack-Fenster über 0 %?
+
+"Datei fehlt!" bei einem Sound
+   -> Die Sounddatei wurde gelöscht. Mit "Andere Datei …"
+      eine neue wählen. Bis dahin quakt dort die Ente.
 
 Quakt in einem Spiel nicht
    -> Das Spiel läuft wahrscheinlich als Administrator. Dann
@@ -155,10 +170,11 @@ entfernt.
                                (ignoriert die Einstellungen)
    quack.exe --all             quakt bei jeder Taste
    quack.exe --learn           zeigt die Namen gedrückter Tasten
-   quack.exe --sound datei.mp3  eigene Sounddatei für Sound 1
-   quack.exe --sound2 datei.mp3 eigene Sounddatei für Sound 2
+   quack.exe --sound datei.mp3  ersetzt die Datei des 1. Sounds
+   quack.exe --sound2 datei.mp3 ersetzt die Datei des 2. Sounds
 
-Die Einstellungen liegen in %APPDATA%\Quack.
+Die Einstellungen und eigenen Sounds liegen in
+%APPDATA%\Quack.
 
 Selbst bauen (Rust nötig):
    cargo build --release

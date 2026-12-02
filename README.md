@@ -5,7 +5,7 @@
 **Dein PC quakt, wenn du bestimmte Tasten drückst.**
 
 Quack läuft unsichtbar im Hintergrund und funktioniert in jedem Programm: im Browser, in Discord oder im Spiel.
-Es gibt zwei Sounds. **Sound 1** ist eine Ente, **Sound 2** kommt standardmäßig bei der Rücktaste ⌫.
+Du kannst **beliebig viele Sounds** haben, jeder mit eigenen Tasten. Am Anfang gibt es eine Ente (Q und Leertaste) und „Kann es sein …“ (Rücktaste ⌫).
 Alles stellst du bequem im **Quack-Fenster** ein, ganz ohne Konsole.
 
 ## ⬇️ Download
@@ -22,8 +22,10 @@ Oder unter **[Releases](https://github.com/keininternet11/Quack/releases/latest)
 
 - **Quack-Fenster:** Starten und Stoppen, Tasten verwalten, Sounds und Lautstärke, alles mit Knöpfen
 - **Tasten aufnehmen:** Klick auf „+ Tasten aufnehmen“ und drück die Tasten, fertig
-- **Zwei Sounds:** Du legst fest, welche Tasten Sound 1 und welche Sound 2 haben, oder Sound 1 bei allen Tasten
-- **Eigene Sounds:** WAV oder MP3 im Fenster auswählen
+- **Beliebig viele Sounds:** hinzufügen, umbenennen, löschen, jeder mit eigenen Tasten und eigener Farbe
+- **Eigene Sounds:** WAV oder MP3 vom PC, dazu eingebaut: Ente, „Kann es sein …“, Synth-Quak
+- Ein Sound kann auch bei **allen anderen Tasten** kommen
+- **Speichern-Knopf:** Änderungen gelten sofort, ohne Neustart
 - **Lautstärkeregler** und **Autostart** mit Windows (unsichtbar im Hintergrund)
 - Änderungen gelten sofort, ohne Neustart
 - Installation ohne Admin-Rechte, Deinstallation über die Windows-Einstellungen
@@ -51,8 +53,8 @@ quack.exe --stoppen           beendet ein laufendes Quack
 quack.exe q space             quakt bei Q und Leertaste (ignoriert Einstellungen)
 quack.exe --all               quakt bei jeder Taste
 quack.exe --learn             zeigt die Namen gedrückter Tasten
-quack.exe --sound datei.mp3   eigene Sounddatei für Sound 1
-quack.exe --sound2 datei.mp3  eigene Sounddatei für Sound 2
+quack.exe --sound datei.mp3   ersetzt die Datei des 1. Sounds
+quack.exe --sound2 datei.mp3  ersetzt die Datei des 2. Sounds
 ```
 
 ## 🛠️ Selbst bauen
@@ -63,11 +65,11 @@ Du brauchst [Rust](https://rustup.rs) (unter Windows mit den Visual Studio C++ B
 cargo build --release
 ```
 
-Das Fenster ist mit [egui](https://github.com/emilk/egui) gebaut. Die `quack.wav` wird beim Bauen direkt in die exe eingebaut. Durch `.cargo/config.toml` braucht die exe keine zusätzlichen Microsoft-Bibliotheken.
+Das Fenster ist mit [egui](https://github.com/emilk/egui) gebaut. Die eingebauten Sounds (`quack.wav`, `quack2.wav`) werden beim Bauen direkt in die exe gepackt. Durch `.cargo/config.toml` braucht die exe keine zusätzlichen Microsoft-Bibliotheken.
 
 **Setup bauen** (mit [NSIS](https://nsis.sourceforge.io)):
 
-1. `target/release/quack.exe` und `quack.wav` in den Ordner `installer/` kopieren
+1. `target/release/quack.exe` in den Ordner `installer/` kopieren
 2. Im Ordner `installer/`: `makensis -INPUTCHARSET UTF8 einstellungen.nsi`
 3. Danach: `makensis -INPUTCHARSET UTF8 quack.nsi` erzeugt `QuackSetup.exe`
 
@@ -76,7 +78,7 @@ Unter Linux läuft Quack auch. Dein Benutzer muss dafür in der Gruppe `input` s
 ## 🔊 Sounds
 
 - Ente: freesound_community (Pixabay)
-- Sound 2: „Kann es sein, dass du dumm bist oder so xD“
+- „Kann es sein, dass du dumm bist oder so xD“
 
 ---
 
