@@ -7,7 +7,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !define APPNAME "Quack"
-!define VERSION "2.0.0"
+!define VERSION "2.2.0"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 

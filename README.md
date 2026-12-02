@@ -26,6 +26,9 @@ Oder unter **[Releases](https://github.com/keininternet11/Quack/releases/latest)
 - **Eigene Sounds:** WAV oder MP3 vom PC, dazu eingebaut: Ente, „Kann es sein …“, Synth-Quak
 - Ein Sound kann auch bei **allen anderen Tasten** kommen
 - **Speichern-Knopf:** Änderungen gelten sofort, ohne Neustart
+- **Pausieren per Tastenkombi** (Standard Strg + Alt + Q, änderbar) – mit kurzem Hinweiston
+- **Ente in der Taskleiste:** Rechtsklick zum Öffnen, Pausieren oder Beenden; grau = pausiert
+- **Lautstärke und Wartezeit pro Sound:** lange Clips überlagern sich nicht mehr
 - **Lautstärkeregler** und **Autostart** mit Windows (unsichtbar im Hintergrund)
 - Änderungen gelten sofort, ohne Neustart
 - Installation ohne Admin-Rechte, Deinstallation über die Windows-Einstellungen

@@ -1,5 +1,5 @@
 ﻿==============================================================
-                  QUACK - Anleitung (Version 2.0)
+                  QUACK - Anleitung (Version 2.2)
 ==============================================================
 
 Quack lässt deinen PC quaken, wenn du bestimmte Tasten drückst.
@@ -48,9 +48,10 @@ App-Steuerung" von Windows an. Ausschalten unter:
 Desktop).
 
    Oben
-      Zeigt, ob Quack gerade läuft. Mit "Starten" und
-      "Stoppen" schaltest du es an und aus. Klick auf die
-      Ente, dann quakt sie.
+      Zeigt, ob Quack läuft, pausiert oder aus ist.
+      Starten / Stoppen   schaltet Quack an und aus
+      Pausieren / Fortsetzen  schaltet Quack kurz stumm
+      Klick auf die Ente, dann quakt sie.
 
    Deine Sounds
       Jeder Sound hat eine eigene Karte mit eigener Farbe:
@@ -64,6 +65,12 @@ Desktop).
                             der Sound kommt bei jeder Taste, die
                             keinen eigenen Sound hat (geht nur
                             bei einem Sound)
+      Lautstärke            nur für diesen Sound, 0 bis 150 %
+                            (100 % = normal)
+      Wartezeit             so viele Sekunden kommt der Sound
+                            nach dem Abspielen nicht nochmal,
+                            auch wenn du die Taste öfter
+                            drückst (0 = immer)
       Anhören               spielt den Sound ab
       Andere Datei …        anderer Sound für dieselben Tasten
       Löschen               entfernt den Sound (mit Nachfrage)
@@ -76,7 +83,11 @@ Desktop).
       Tasten für den neuen Sound und klick auf "Fertig".
 
    Allgemein
-      Lautstärke           von 0 bis 100 %
+      Gesamtlautstärke     gilt für alle Sounds, 0 bis 100 %
+      Pausieren per Tastenkombi
+                           Standard: Strg + Alt + Q (linke Alt-
+                           Taste). Mit "Ändern" eine eigene
+                           Kombi drücken, mit dem Haken an/aus.
       Mit Windows starten  Quack startet bei jeder Anmeldung
                            unsichtbar im Hintergrund
 
@@ -95,7 +106,25 @@ Hintergrund weiter, bis du auf "Stoppen" klickst.
 
 
 --------------------------------------------------------------
-3. STARTMENÜ
+3. PAUSIEREN UND TASKLEISTE
+--------------------------------------------------------------
+
+Pausieren per Tastenkombi
+   Drück Strg + Alt + Q (oder deine eigene Kombi), egal in
+   welchem Programm du gerade bist. Ein kurzer Ton sagt dir
+   Bescheid: tief = pausiert, hoch = läuft wieder.
+
+Ente in der Taskleiste
+   Solange Quack läuft, sitzt unten rechts neben der Uhr eine
+   kleine Ente (eventuell hinter dem Pfeil "^" versteckt).
+   Ist sie grau, ist Quack pausiert. Rechtsklick darauf:
+      Quack-Fenster öffnen
+      Pausieren / Fortsetzen
+      Quack beenden
+
+
+--------------------------------------------------------------
+4. STARTMENÜ
 --------------------------------------------------------------
 
    Quack                öffnet das Quack-Fenster
@@ -105,7 +134,7 @@ Hintergrund weiter, bis du auf "Stoppen" klickst.
 
 
 --------------------------------------------------------------
-4. EIGENE SOUNDS
+5. EIGENE SOUNDS
 --------------------------------------------------------------
 
 Im Quack-Fenster bei "Neuer Sound" auf "+ Eigene Datei
@@ -117,12 +146,14 @@ haben, sonst kommt das Quaken verzögert.
 
 
 --------------------------------------------------------------
-5. PROBLEME?
+6. PROBLEME?
 --------------------------------------------------------------
 
 Kein Ton
-   -> Steht oben im Quack-Fenster "Quack läuft"? Sonst auf
-      "Starten" klicken.
+   -> Steht oben im Quack-Fenster "Quack läuft"? Bei "aus"
+      auf "Starten", bei "pausiert" auf "Fortsetzen" klicken.
+   -> Hat der Sound eine Wartezeit? Dann kommt er erst nach
+      dieser Zeit wieder.
    -> Hast du nach deinen Änderungen auf "Speichern" geklickt?
    -> Ist das richtige Ausgabegerät (Lautsprecher/Headset) in
       Windows als Standard eingestellt? Quack spielt immer über
@@ -149,7 +180,7 @@ Quack startet nach dem Beenden wieder
 
 
 --------------------------------------------------------------
-6. DEINSTALLIEREN
+7. DEINSTALLIEREN
 --------------------------------------------------------------
 
 Startmenü -> Quack -> "Quack deinstallieren"
@@ -160,7 +191,7 @@ entfernt.
 
 
 --------------------------------------------------------------
-7. FÜR FORTGESCHRITTENE: KOMMANDOZEILE
+8. FÜR FORTGESCHRITTENE: KOMMANDOZEILE
 --------------------------------------------------------------
 
    quack.exe                   öffnet das Quack-Fenster
