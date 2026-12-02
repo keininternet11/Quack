@@ -43,6 +43,11 @@ pub fn normalisieren(roh: &str) -> String {
 
 /// Schöner Name für die Oberfläche, z. B. "space" -> "Leertaste".
 pub fn anzeigename(n: &str) -> String {
+    if n.contains('+') {
+        if let Some(k) = crate::einstellungen::Kombi::aus_text(n) {
+            return k.anzeige();
+        }
+    }
     let fest = match n {
         "space" => "Leertaste",
         "backspace" => "Rücktaste",

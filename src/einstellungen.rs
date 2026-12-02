@@ -6,7 +6,8 @@
 //!   [sound]
 //!   name: Ente
 //!   quelle: eingebaut:ente        (oder: datei:sounds/meinsound.mp3)
-//!   tasten: q space
+//!   quelle: datei:sounds/ding.wav (mehrere Quellen = zufällig eine davon)
+//!   tasten: q space ctrl+z        (auch Tastenkombis)
 //!   alle: nein                    (ja = bei allen Tasten ohne eigenen Sound)
 //!   pegel: 100                    (Lautstärke dieses Sounds in %)
 //!   wartezeit: 0.0                (Sekunden, bevor der Sound wieder kommen darf)
@@ -93,7 +94,9 @@ impl Quelle {
 #[derive(Clone, PartialEq, Debug)]
 pub struct SoundEintrag {
     pub name: String,
-    pub quelle: Quelle,
+    /// Eine oder mehrere Sounddateien – bei mehreren kommt zufällig eine davon.
+    pub quellen: Vec<Quelle>,
+    /// Einzelne Tasten ("q") und Tastenkombis ("ctrl+z")
     pub tasten: HashSet<String>,
     /// Kommt bei allen Tasten, die keinen eigenen Sound haben.
     pub alle: bool,
@@ -105,7 +108,14 @@ pub struct SoundEintrag {
 
 impl SoundEintrag {
     pub fn neu(name: impl Into<String>, quelle: Quelle) -> Self {
-        SoundEintrag { name: name.into(), quelle, tasten: HashSet::new(), alle: false, pegel: 1.0, wartezeit: 0.0 }
+        SoundEintrag {
+            name: name.into(),
+            quellen: vec![quelle],
+            tasten: HashSet::new(),
+            alle: false,
+            pegel: 1.0,
+            wartezeit: 0.0,
+        }
     }
 }
 
@@ -146,7 +156,7 @@ impl Kombi {
         teile.join("+")
     }
 
-    fn aus_text(t: &str) -> Option<Kombi> {
+    pub fn aus_text(t: &str) -> Option<Kombi> {
         let teile: Vec<&str> = t.split('+').map(str::trim).filter(|s| !s.is_empty()).collect();
         let (taste, zusatz) = teile.split_last()?;
         let zusatz: BTreeSet<String> = zusatz
@@ -213,13 +223,20 @@ impl Einstellungen {
         for s in &self.sounds {
             t += "\n[sound]\n";
             t += &format!("name: {}\n", s.name.replace('\n', " "));
-            t += &format!("quelle: {}\n", s.quelle.als_text());
+            for q in &s.quellen {
+                t += &format!("quelle: {}\n", q.als_text());
+            }
             t += &format!("tasten: {}\n", liste(&s.tasten, " "));
             t += &format!("alle: {}\n", if s.alle { "ja" } else { "nein" });
             t += &format!("pegel: {}\n", (s.pegel * 100.0).round() as i32);
             t += &format!("wartezeit: {:.1}\n", s.wartezeit);
         }
         t
+    }
+
+    /// Welcher Sound ist genau dieser Taste/Kombi zugewiesen? (ohne "alle anderen Tasten")
+    pub fn sound_fuer_genau(&self, taste: &str) -> Option<usize> {
+        self.sounds.iter().position(|s| s.tasten.contains(taste))
     }
 
     /// Welcher Sound gehört zu dieser Taste? (Index in `sounds`)
@@ -300,7 +317,9 @@ fn laden_neu(text: &str) -> Einstellungen {
             continue;
         }
         if zeile.eq_ignore_ascii_case("[sound]") {
-            e.sounds.push(SoundEintrag::neu("Sound", Quelle::Eingebaut(Eingebaut::Ente)));
+            let mut neu = SoundEintrag::neu("Sound", Quelle::Eingebaut(Eingebaut::Ente));
+            neu.quellen.clear(); // wird mit den "quelle:"-Zeilen gefüllt
+            e.sounds.push(neu);
             continue;
         }
         if e.sounds.is_empty() {
@@ -317,7 +336,7 @@ fn laden_neu(text: &str) -> Einstellungen {
         if let Some(v) = wert(zeile, "name") {
             s.name = v.to_string();
         } else if let Some(v) = zeile.strip_prefix("quelle:") {
-            s.quelle = Quelle::aus_text(v.trim());
+            s.quellen.push(Quelle::aus_text(v.trim()));
         } else if let Some(v) = wert(zeile, "tasten") {
             s.tasten = v.split_whitespace().map(normalisieren).collect();
         } else if let Some(v) = wert(zeile, "alle") {
@@ -332,10 +351,13 @@ fn laden_neu(text: &str) -> Einstellungen {
             }
         }
     }
-    // Sicherheitshalber: eine Taste nur bei einem Sound, nur ein "alle"
+    // Sicherheitshalber: eine Taste nur bei einem Sound, nur ein "alle", mind. eine Quelle
     let mut gesehen = HashSet::new();
     let mut alle_vergeben = false;
     for s in &mut e.sounds {
+        if s.quellen.is_empty() {
+            s.quellen.push(Quelle::Eingebaut(Eingebaut::Ente));
+        }
         s.tasten.retain(|t| gesehen.insert(t.clone()));
         if s.alle {
             if alle_vergeben { s.alle = false } else { alle_vergeben = true }
@@ -416,7 +438,7 @@ pub fn speichern(e: &Einstellungen) -> std::io::Result<()> {
 
 /// Löscht Sounddateien, die keiner der gespeicherten Sounds mehr benutzt.
 fn aufraeumen(e: &Einstellungen) {
-    let benutzt: HashSet<PathBuf> = e.sounds.iter().filter_map(|s| s.quelle.pfad()).collect();
+    let benutzt: HashSet<PathBuf> = e.sounds.iter().flat_map(|s| s.quellen.iter()).filter_map(|q| q.pfad()).collect();
     let mut kandidaten: Vec<PathBuf> = std::fs::read_dir(sounds_ordner())
         .map(|d| d.filter_map(|f| f.ok().map(|f| f.path())).collect())
         .unwrap_or_default();
@@ -446,6 +468,8 @@ mod tests {
         e.sounds[0].pegel = 1.3;
         e.sounds[1].wartezeit = 2.5;
         e.pause_kombi = Some(Kombi::aus_text("ctrl+alt+p").unwrap());
+        e.sounds[1].quellen.push(Quelle::Eingebaut(Eingebaut::Synth));
+        e.sounds[0].tasten.insert("ctrl+z".into());
         let zurueck = laden_neu(&e.als_text());
         assert_eq!(zurueck, e);
         let mut aus = e.clone();

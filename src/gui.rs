@@ -1,7 +1,7 @@
 //! Das Quack-Fenster: alles einstellen, ohne Konsole.
 
 use std::collections::HashMap;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, pos2, vec2, Color32, RichText, Rounding, Sense, Stroke};
@@ -52,8 +52,10 @@ struct App {
     frage_schliessen: bool,
     schliessen_ok: bool,
     status: Status,
-    /// Wartet das Fenster gerade auf eine neue Pause-Tastenkombi?
-    kombi_aufnahme: bool,
+    /// Wartet das Fenster gerade auf eine Tastenkombi (für Pause oder einen Sound)?
+    kombi_ziel: Option<KombiZiel>,
+    /// Neuere Version auf GitHub (z. B. "2.3"), falls gefunden
+    update: Arc<Mutex<Option<String>>>,
     status_pruefen_ab: Instant,
     aufnahme: Option<usize>,
     loeschen_frage: Option<usize>,
@@ -86,7 +88,8 @@ impl App {
             frage_schliessen: false,
             schliessen_ok: false,
             status: system::status(),
-            kombi_aufnahme: false,
+            kombi_ziel: None,
+            update: crate::update::im_hintergrund_pruefen(),
             status_pruefen_ab: Instant::now() + Duration::from_millis(800),
             aufnahme: None,
             loeschen_frage: None,
@@ -147,14 +150,26 @@ impl App {
     }
 
     fn anhoeren(&mut self, idx: usize) {
-        let Some(q) = self.e.sounds.get(idx).map(|s| s.quelle.clone()) else { return };
+        let Some(n) = self.e.sounds.get(idx).map(|s| s.quellen.len()) else { return };
+        // bei mehreren Varianten jedes Mal eine andere
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as usize)
+            .unwrap_or(0);
+        self.anhoeren_variante(idx, nanos % n.max(1));
+    }
+
+    fn anhoeren_variante(&mut self, idx: usize, v: usize) {
+        let Some(s) = self.e.sounds.get(idx) else { return };
+        let Some(q) = s.quellen.get(v).cloned() else { return };
+        let pegel = s.pegel;
         let Some(k) = self.klang(&q) else {
             self.melden("Diese Sounddatei fehlt oder ist kaputt.", true);
             return;
         };
         match &self.audio {
             Some((_, handle)) => {
-                k.abspielen(handle, self.e.lautstaerke);
+                k.abspielen(handle, self.e.lautstaerke * pegel);
                 self.hops = Some(Instant::now());
             }
             None => self.melden("Kein Lautsprecher gefunden.", true),
@@ -208,14 +223,15 @@ impl App {
         self.melden(format!("„{name}“ hinzugefügt. Drück jetzt die Tasten dafür."), false);
     }
 
-    /// Andere Datei für einen bestehenden Sound.
-    fn datei_aendern(&mut self, idx: usize) {
-        let Some(datei) = Self::datei_waehlen("Andere Sounddatei auswählen") else { return };
+    /// Weitere Datei für einen Sound – dann kommt zufällig eine der Varianten.
+    fn variante_datei(&mut self, idx: usize) {
+        let Some(datei) = Self::datei_waehlen("Weitere Sounddatei auswählen") else { return };
         match klang::datei_hinzufuegen(&datei) {
             Ok(q) => {
-                self.e.sounds[idx].quelle = q;
-                self.anhoeren(idx);
-                self.melden("Datei geändert. Klick unten auf Speichern.", false);
+                self.e.sounds[idx].quellen.push(q);
+                let v = self.e.sounds[idx].quellen.len() - 1;
+                self.anhoeren_variante(idx, v);
+                self.melden("Variante hinzugefügt. Klick unten auf Speichern.", false);
             }
             Err(err) => self.melden(err, true),
         }
@@ -225,6 +241,7 @@ impl App {
         if idx < self.e.sounds.len() {
             let name = self.e.sounds.remove(idx).name;
             self.aufnahme = None;
+            self.kombi_ziel = None;
             self.melden(format!("„{name}“ entfernt. Klick unten auf Speichern."), false);
         }
         self.loeschen_frage = None;
@@ -316,12 +333,37 @@ impl App {
                 });
             });
         ui.add_space(14.0);
+
+        // Neue Version auf GitHub?
+        let neu = self.update.lock().ok().and_then(|g| g.clone());
+        if let Some(v) = neu {
+            egui::Frame::none()
+                .fill(Color32::from_rgb(0xE3, 0xF6, 0xEA))
+                .stroke(Stroke::new(1.5_f32, GRUEN))
+                .rounding(Rounding::same(14.0))
+                .inner_margin(egui::Margin::same(14.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(format!("Neue Version {v} ist da!")).strong().color(TINTE));
+                        if knopf(ui, "Herunterladen", GELB).clicked() {
+                            system::oeffnen(crate::update::RELEASES_SEITE);
+                        }
+                    });
+                    ui.label(
+                        RichText::new("Lad das neue Setup herunter und installier es einfach über die alte Version.")
+                            .size(13.5)
+                            .color(GRAU),
+                    );
+                });
+            ui.add_space(14.0);
+        }
     }
 
     fn sound_karte(&mut self, ui: &mut egui::Ui, idx: usize) {
         let (farbe, hell) = farben(idx);
-        let quelle = self.e.sounds[idx].quelle.clone();
-        let fehlt = self.klang(&quelle).is_none();
+        let quellen = self.e.sounds[idx].quellen.clone();
+        let fehlen: Vec<bool> = quellen.iter().map(|q| self.klang(q).is_none()).collect();
         let mut aktion: Option<Aktion> = None;
 
         karte(ui, |ui| {
@@ -338,12 +380,32 @@ impl App {
                 )
                 .on_hover_text("Klick zum Umbenennen");
             });
-            let quelltext = if fehlt {
-                RichText::new(format!("{} – Datei fehlt!", Self::quelle_text(&quelle))).color(ROT)
-            } else {
-                RichText::new(Self::quelle_text(&quelle)).color(GRAU)
-            };
-            ui.label(quelltext.size(14.0));
+            // Sounddateien (Varianten)
+            if quellen.len() > 1 {
+                ui.label(
+                    RichText::new(format!("Zufällig einer von {} Sounds:", quellen.len()))
+                        .size(14.0)
+                        .color(GRAU),
+                );
+            }
+            for (v, q) in quellen.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let text = if fehlen[v] {
+                        RichText::new(format!("{} – Datei fehlt!", Self::quelle_text(q))).color(ROT)
+                    } else {
+                        RichText::new(Self::quelle_text(q)).color(GRAU)
+                    };
+                    ui.add(egui::Label::new(text.size(14.0)).truncate());
+                    if quellen.len() > 1 {
+                        if ui.small_button("▶").on_hover_text("Diese Variante anhören").clicked() {
+                            aktion = Some(Aktion::VarianteAnhoeren(v));
+                        }
+                        if ui.small_button("×").on_hover_text("Diese Variante entfernen").clicked() {
+                            aktion = Some(Aktion::VarianteWeg(v));
+                        }
+                    }
+                });
+            }
 
             // Tasten als Chips
             let mut tasten: Vec<String> = self.e.sounds[idx].tasten.iter().cloned().collect();
@@ -393,10 +455,32 @@ impl App {
                             aktion = Some(Aktion::AufnahmeFertig);
                         }
                     });
+            } else if self.kombi_ziel == Some(KombiZiel::Sound(idx)) {
+                egui::Frame::none()
+                    .fill(hell)
+                    .stroke(Stroke::new(2.0_f32, farbe))
+                    .rounding(Rounding::same(12.0))
+                    .inner_margin(egui::Margin::same(12.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(
+                            RichText::new("Drück jetzt die Tastenkombi, z. B. Strg + Z oder Alt + 1. Mit Esc brichst du ab.")
+                                .color(TINTE),
+                        );
+                        if knopf(ui, "Abbrechen", KARTE).clicked() {
+                            aktion = Some(Aktion::KombiAbbrechen);
+                        }
+                    });
             } else {
                 ui.horizontal_wrapped(|ui| {
                     if knopf(ui, "+ Tasten aufnehmen", hell).clicked() {
                         aktion = Some(Aktion::Aufnehmen);
+                    }
+                    if knopf(ui, "+ Tastenkombi", hell)
+                        .on_hover_text("z. B. Strg + Z – der Sound kommt nur bei genau dieser Kombi")
+                        .clicked()
+                    {
+                        aktion = Some(Aktion::Kombi);
                     }
                     if !tasten.is_empty() && knopf(ui, "Alle entfernen", KARTE).clicked() {
                         aktion = Some(Aktion::TastenLeeren);
@@ -460,9 +544,21 @@ impl App {
                     if knopf(ui, "▶ Anhören", KARTE).clicked() {
                         aktion = Some(Aktion::Anhoeren);
                     }
-                    if knopf(ui, "Andere Datei …", KARTE).clicked() {
-                        aktion = Some(Aktion::DateiAendern);
-                    }
+                    ui.menu_button(RichText::new("+ Variante …").strong().color(TINTE), |ui| {
+                        ui.label(RichText::new("Mehrere Varianten = zufällig eine davon").size(13.0).color(GRAU));
+                        if ui.button("Eigene Datei (WAV/MP3) …").clicked() {
+                            aktion = Some(Aktion::VarianteDatei);
+                            ui.close_menu();
+                        }
+                        for e in Eingebaut::ALLE {
+                            if ui.button(format!("Eingebaut: {}", e.name())).clicked() {
+                                aktion = Some(Aktion::VarianteEingebaut(e));
+                                ui.close_menu();
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text("Weitere Sounddatei hinzufügen – dann kommt bei jedem Drücken zufällig eine");
                     if knopf(ui, "Löschen", KARTE).on_hover_text("Diesen Sound entfernen").clicked() {
                         aktion = Some(Aktion::LoeschenFragen);
                     }
@@ -482,7 +578,23 @@ impl App {
             }
             Some(Aktion::Alle(an)) => self.e.alle_setzen(idx, an),
             Some(Aktion::Anhoeren) => self.anhoeren(idx),
-            Some(Aktion::DateiAendern) => self.datei_aendern(idx),
+            Some(Aktion::VarianteDatei) => self.variante_datei(idx),
+            Some(Aktion::VarianteEingebaut(e)) => {
+                self.e.sounds[idx].quellen.push(Quelle::Eingebaut(e));
+                let v = self.e.sounds[idx].quellen.len() - 1;
+                self.anhoeren_variante(idx, v);
+            }
+            Some(Aktion::VarianteAnhoeren(v)) => self.anhoeren_variante(idx, v),
+            Some(Aktion::VarianteWeg(v)) => {
+                if self.e.sounds[idx].quellen.len() > 1 {
+                    self.e.sounds[idx].quellen.remove(v);
+                }
+            }
+            Some(Aktion::Kombi) => {
+                self.aufnahme = None;
+                self.kombi_ziel = Some(KombiZiel::Sound(idx));
+            }
+            Some(Aktion::KombiAbbrechen) => self.kombi_ziel = None,
             Some(Aktion::LoeschenFragen) => self.loeschen_frage = Some(idx),
             Some(Aktion::LoeschenAbbrechen) => self.loeschen_frage = None,
             Some(Aktion::Loeschen) => self.sound_loeschen(idx),
@@ -543,7 +655,7 @@ impl App {
             // Pause-Tastenkombi
             ui.add_space(4.0);
             ui.label(RichText::new("Pausieren per Tastenkombi").strong().color(TINTE));
-            if self.kombi_aufnahme {
+            if self.kombi_ziel == Some(KombiZiel::Pause) {
                 egui::Frame::none()
                     .fill(Color32::from_rgb(0xFF, 0xF1, 0xC2))
                     .stroke(Stroke::new(2.0_f32, GELB))
@@ -556,7 +668,7 @@ impl App {
                                 .color(TINTE),
                         );
                         if knopf(ui, "Abbrechen", KARTE).clicked() {
-                            self.kombi_aufnahme = false;
+                            self.kombi_ziel = None;
                         }
                     });
             } else {
@@ -569,7 +681,7 @@ impl App {
                         Some(k) => {
                             chip(ui, &k.anzeige(), Color32::from_rgb(0xFF, 0xF1, 0xC2), false);
                             if knopf(ui, "Ändern", KARTE).clicked() {
-                                self.kombi_aufnahme = true;
+                                self.kombi_ziel = Some(KombiZiel::Pause);
                                 self.aufnahme = None;
                             }
                         }
@@ -637,20 +749,34 @@ impl eframe::App for App {
             self.status_pruefen_ab = Instant::now() + Duration::from_millis(1000);
         }
 
-        // Neue Pause-Tastenkombi aufnehmen (aus den Tasten, die das Fenster bekommt)
-        if self.kombi_aufnahme {
+        // Tastenkombi aufnehmen (aus den Tasten, die das Fenster bekommt)
+        if let Some(ziel) = self.kombi_ziel {
             let gefunden = ctx.input(|i| {
                 i.events.iter().find_map(|e| match e {
                     egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
+                    // Strg+C/X/V kommen bei manchen Systemen nur als Kopieren/Ausschneiden/Einfügen an
+                    egui::Event::Copy => Some((egui::Key::C, egui::Modifiers::CTRL)),
+                    egui::Event::Cut => Some((egui::Key::X, egui::Modifiers::CTRL)),
+                    egui::Event::Paste(_) => Some((egui::Key::V, egui::Modifiers::CTRL)),
                     _ => None,
                 })
             });
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_))));
+            ctx.input_mut(|i| {
+                i.events.retain(|e| {
+                    !matches!(
+                        e,
+                        egui::Event::Key { .. } | egui::Event::Text(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)
+                    )
+                })
+            });
             if let Some((key, m)) = gefunden {
+                let braucht_strg_alt = ziel == KombiZiel::Pause;
                 if key == egui::Key::Escape {
-                    self.kombi_aufnahme = false;
-                } else if !(m.ctrl || m.alt) {
+                    self.kombi_ziel = None;
+                } else if braucht_strg_alt && !(m.ctrl || m.alt) {
                     self.melden("Bitte mit Strg oder Alt zusammen drücken, z. B. Strg + Alt + P.", true);
+                } else if !(m.ctrl || m.alt || m.shift) {
+                    self.melden("Bitte mit Strg, Alt oder Shift zusammen drücken, z. B. Strg + Z.", true);
                 } else {
                     let mut zusatz = std::collections::BTreeSet::new();
                     if m.ctrl {
@@ -663,9 +789,22 @@ impl eframe::App for App {
                         zusatz.insert("shift".to_string());
                     }
                     let k = Kombi { zusatz, taste: normalisieren(&egui_taste(key)) };
-                    self.melden(format!("Neue Tastenkombi: {}. Klick unten auf Speichern.", k.anzeige()), false);
-                    self.e.pause_kombi = Some(k);
-                    self.kombi_aufnahme = false;
+                    match ziel {
+                        KombiZiel::Pause => {
+                            self.melden(format!("Neue Pause-Kombi: {}. Klick unten auf Speichern.", k.anzeige()), false);
+                            self.e.pause_kombi = Some(k);
+                        }
+                        KombiZiel::Sound(i) if i < self.e.sounds.len() => {
+                            if self.e.pause_kombi.as_ref() == Some(&k) {
+                                self.melden(format!("{} ist schon die Pause-Kombi.", k.anzeige()), true);
+                            } else {
+                                self.melden(format!("{} hinzugefügt. Klick unten auf Speichern.", k.anzeige()), false);
+                                self.e.zuweisen(&k.als_text(), i);
+                            }
+                        }
+                        KombiZiel::Sound(_) => {}
+                    }
+                    self.kombi_ziel = None;
                 }
             }
         }
@@ -719,12 +858,12 @@ impl eframe::App for App {
             self.mods_vorher = ctx.input(|i| i.modifiers);
         }
 
-        let schnell = self.aufnahme.is_some() || self.kombi_aufnahme || self.hops.map_or(false, |t| t.elapsed().as_secs_f32() < 0.4);
+        let schnell = self.aufnahme.is_some() || self.kombi_ziel.is_some() || self.hops.map_or(false, |t| t.elapsed().as_secs_f32() < 0.4);
         ctx.request_repaint_after(Duration::from_millis(if schnell { 33 } else { 500 }));
 
         // Strg+S = Speichern
         if self.aufnahme.is_none()
-            && !self.kombi_aufnahme
+            && self.kombi_ziel.is_none()
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S))
         {
             self.speichern_und_uebernehmen();
@@ -839,6 +978,12 @@ impl eframe::App for App {
 
 // ================= Bausteine =================
 
+#[derive(Clone, Copy, PartialEq)]
+enum KombiZiel {
+    Pause,
+    Sound(usize),
+}
+
 enum Aktion {
     TasteWeg(String),
     TastenLeeren,
@@ -846,7 +991,12 @@ enum Aktion {
     AufnahmeFertig,
     Alle(bool),
     Anhoeren,
-    DateiAendern,
+    VarianteDatei,
+    VarianteEingebaut(Eingebaut),
+    VarianteAnhoeren(usize),
+    VarianteWeg(usize),
+    Kombi,
+    KombiAbbrechen,
     LoeschenFragen,
     LoeschenAbbrechen,
     Loeschen,

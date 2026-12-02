@@ -21,6 +21,7 @@ mod system;
 mod tastatur;
 #[cfg(any(windows, target_os = "linux"))]
 mod tray;
+mod update;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -93,7 +94,7 @@ fn main() {
     let ueberschreiben_anwenden = move |e: &mut Einstellungen| {
         for (i, p) in ueberschreiben.iter().enumerate() {
             if let (Some(p), Some(s)) = (p, e.sounds.get_mut(i)) {
-                s.quelle = Quelle::Pfad(p.clone());
+                s.quellen = vec![Quelle::Pfad(p.clone())];
             }
         }
     };
@@ -132,11 +133,17 @@ fn quaken_lassen(
         eprintln!("Kein Audio-Ausgabegerät gefunden.");
         return;
     };
-    // Fehlt eine Datei, nehmen wir die Ente, damit die Taste trotzdem quakt.
-    let lade = |e: &Einstellungen| -> Vec<Klang> {
+    // Pro Sound alle Varianten laden. Fehlt alles, nehmen wir die Ente.
+    let lade = |e: &Einstellungen| -> Vec<Vec<Klang>> {
         e.sounds
             .iter()
-            .map(|s| Klang::laden(&s.quelle).unwrap_or_else(|| Klang::eingebaut(Eingebaut::Ente)))
+            .map(|s| {
+                let mut v: Vec<Klang> = s.quellen.iter().filter_map(Klang::laden).collect();
+                if v.is_empty() {
+                    v.push(Klang::eingebaut(Eingebaut::Ente));
+                }
+                v
+            })
             .collect()
     };
     let mut klaenge = lade(&aktuell);
@@ -173,6 +180,8 @@ fn quaken_lassen(
     let mut letzter_check = Instant::now();
     // Welche Tasten gerade gedrückt gehalten werden (für Tastenkombis)
     let mut gehalten: HashSet<String> = HashSet::new();
+    let mut zufall = Zufall::neu();
+    let mut zuletzt_variante: Vec<Option<usize>> = vec![None; aktuell.sounds.len()];
 
     let umschalten = |pausiert: &AtomicBool| {
         let jetzt_pausiert = !pausiert.load(Ordering::SeqCst);
@@ -188,32 +197,43 @@ fn quaken_lassen(
                     gehalten.remove(&name);
                 } else {
                     gehalten.insert(name.clone());
+                    // Welche Zusatztasten (Strg, Alt, Shift …) werden gerade gehalten?
+                    let zusatz: std::collections::BTreeSet<String> = gehalten
+                        .iter()
+                        .filter(|t| **t != name)
+                        .filter_map(|t| Kombi::zusatz_von(t))
+                        .map(String::from)
+                        .collect();
                     // Pause-Tastenkombi?
-                    let kombi_getroffen = aktuell.pause_kombi.as_ref().map_or(false, |k| {
-                        let zusatz: std::collections::BTreeSet<String> = gehalten
-                            .iter()
-                            .filter_map(|t| Kombi::zusatz_von(t))
-                            .map(String::from)
-                            .collect();
-                        k.taste == name && k.zusatz == zusatz
-                    });
+                    let kombi_getroffen =
+                        aktuell.pause_kombi.as_ref().map_or(false, |k| k.taste == name && k.zusatz == zusatz);
                     if kombi_getroffen && !learn {
                         umschalten(&pausiert);
                     } else if learn {
                         println!("Taste: {name}");
-                        if let Some(k) = klaenge.first() {
+                        if let Some(k) = klaenge.first().and_then(|v| v.first()) {
                             k.abspielen(&handle, aktuell.lautstaerke);
                         }
                     } else if !pausiert.load(Ordering::SeqCst) {
-                        if let Some(i) = aktuell.sound_fuer(&name) {
+                        // Erst eine passende Tastenkombi (z. B. "ctrl+z"), sonst die einzelne Taste
+                        let kombi_text = (!zusatz.is_empty() && Kombi::zusatz_von(&name).is_none())
+                            .then(|| Kombi { zusatz: zusatz.clone(), taste: name.clone() }.als_text());
+                        let treffer = kombi_text
+                            .and_then(|k| aktuell.sound_fuer_genau(&k))
+                            .or_else(|| aktuell.sound_fuer(&name));
+                        if let Some(i) = treffer {
                             let s = &aktuell.sounds[i];
                             let frei = zuletzt_gespielt[i]
                                 .map_or(true, |t| t.elapsed().as_secs_f32() >= s.wartezeit);
-                            if frei {
-                                if let Some(k) = klaenge.get(i) {
-                                    k.abspielen(&handle, aktuell.lautstaerke * s.pegel);
-                                    zuletzt_gespielt[i] = Some(Instant::now());
+                            if let (true, Some(varianten)) = (frei, klaenge.get(i)) {
+                                // Zufällige Variante – möglichst nicht zweimal dieselbe hintereinander
+                                let mut v = zufall.bis(varianten.len());
+                                if varianten.len() > 1 && Some(v) == zuletzt_variante[i] {
+                                    v = (v + 1 + zufall.bis(varianten.len() - 1)) % varianten.len();
                                 }
+                                varianten[v].abspielen(&handle, aktuell.lautstaerke * s.pegel);
+                                zuletzt_gespielt[i] = Some(Instant::now());
+                                zuletzt_variante[i] = Some(v);
                             }
                         }
                     }
@@ -241,9 +261,30 @@ fn quaken_lassen(
                     ueberschreiben(&mut neu);
                     klaenge = lade(&neu);
                     zuletzt_gespielt = vec![None; neu.sounds.len()];
+                    zuletzt_variante = vec![None; neu.sounds.len()];
                     aktuell = neu;
                 }
             }
         }
+    }
+}
+
+/// Kleiner Zufallsgenerator (xorshift) – reicht völlig, um einen Sound auszuwürfeln.
+struct Zufall(u64);
+
+impl Zufall {
+    fn neu() -> Zufall {
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x9E37_79B9_7F4A_7C15);
+        Zufall(t | 1)
+    }
+    /// Zahl von 0 bis n-1 (n >= 1)
+    fn bis(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n.max(1) as u64) as usize
     }
 }

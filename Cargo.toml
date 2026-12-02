@@ -6,6 +6,8 @@ edition = "2021"
 [dependencies]
 rodio = { version = "0.19", default-features = false, features = ["wav", "mp3"] }
 eframe = "=0.29.1"
+# Update-Prüfung auf GitHub
+ureq = { version = "2", default-features = false, features = ["tls"] }
 
 # Taskleisten-Symbol (unter Linux nur zum Prüfen mitgebaut)
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
