@@ -29,6 +29,9 @@ Oder unter **[Releases](https://github.com/keininternet11/Quack/releases/latest)
 - **Pausieren per Tastenkombi** (Standard Strg + Alt + Q, änderbar) – mit kurzem Hinweiston
 - **Ente in der Taskleiste:** Rechtsklick zum Öffnen, Pausieren oder Beenden; grau = pausiert
 - **Lautstärke und Wartezeit pro Sound:** lange Clips überlagern sich nicht mehr
+- **Tastenkombis als Auslöser:** z. B. Strg + Z spielt einen eigenen Sound
+- **Zufalls-Sounds:** mehrere Varianten pro Sound, bei jedem Drücken kommt zufällig eine
+- **Update-Hinweis:** das Fenster sagt Bescheid, wenn es eine neue Version gibt
 - **Lautstärkeregler** und **Autostart** mit Windows (unsichtbar im Hintergrund)
 - Änderungen gelten sofort, ohne Neustart
 - Installation ohne Admin-Rechte, Deinstallation über die Windows-Einstellungen

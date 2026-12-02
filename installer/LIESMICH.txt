@@ -60,6 +60,9 @@ Desktop).
       + Tasten aufnehmen    einfach die gewünschten Tasten auf
                             der Tastatur drücken, sie erscheinen
                             sofort. Danach auf "Fertig" klicken.
+      + Tastenkombi         eine Kombi drücken, z. B. Strg + Z.
+                            Der Sound kommt dann genau bei
+                            dieser Kombi.
       Alle entfernen        nimmt alle Tasten dieses Sounds weg
       Bei allen anderen Tasten
                             der Sound kommt bei jeder Taste, die
@@ -72,7 +75,11 @@ Desktop).
                             auch wenn du die Taste öfter
                             drückst (0 = immer)
       Anhören               spielt den Sound ab
-      Andere Datei …        anderer Sound für dieselben Tasten
+      + Variante …          weitere Datei für denselben Sound.
+                            Hat ein Sound mehrere Varianten,
+                            kommt bei jedem Drücken zufällig
+                            eine davon. Mit x entfernst du eine
+                            Variante, mit dem Pfeil hörst du sie.
       Löschen               entfernt den Sound (mit Nachfrage)
 
    Neuer Sound
@@ -90,6 +97,10 @@ Desktop).
                            Kombi drücken, mit dem Haken an/aus.
       Mit Windows starten  Quack startet bei jeder Anmeldung
                            unsichtbar im Hintergrund
+
+   Neue Version
+      Gibt es auf GitHub eine neuere Quack-Version, zeigt das
+      Fenster oben einen grünen Hinweis mit "Herunterladen".
 
    Speichern (unten)
       Erst mit "Speichern" (oder Strg+S) gelten deine
@@ -161,8 +172,9 @@ Kein Ton
    -> Ist die Lautstärke im Quack-Fenster über 0 %?
 
 "Datei fehlt!" bei einem Sound
-   -> Die Sounddatei wurde gelöscht. Mit "Andere Datei …"
-      eine neue wählen. Bis dahin quakt dort die Ente.
+   -> Die Sounddatei wurde gelöscht. Mit "+ Variante …" eine
+      neue hinzufügen und die alte mit x entfernen. Bis dahin
+      quakt dort die Ente.
 
 Quakt in einem Spiel nicht
    -> Das Spiel läuft wahrscheinlich als Administrator. Dann
