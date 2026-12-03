@@ -186,79 +186,53 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(format!("Soundboard · {}", self.e.profil_name())).size(22.0).strong().color(TINTE));
         });
-        ui.label(RichText::new("Klick auf einen Sound, um ihn abzuspielen.").color(GRAU));
-        let mut oben = self.immer_oben;
-        if ui
-            .checkbox(&mut oben, "Fenster immer im Vordergrund")
-            .on_hover_text("Praktisch beim Streamen: das Soundboard bleibt über allen anderen Fenstern")
-            .changed()
-        {
-            self.immer_oben = oben;
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::WindowLevel(if oben {
-                egui::WindowLevel::AlwaysOnTop
-            } else {
-                egui::WindowLevel::Normal
-            }));
+
+        if self.brett_offen() {
+            ui.add_space(6.0);
+            karte(ui, |ui| {
+                ui.label(RichText::new("Das Soundboard ist gerade in einem eigenen Fenster.").strong().color(TINTE));
+                ui.label(
+                    RichText::new("Du findest es in der Taskleiste unter „Quack Soundboard“.").color(GRAU),
+                );
+                ui.add_space(6.0);
+                if knopf(ui, "Zurück ins Quack-Fenster holen", GELB).clicked() {
+                    let ctx = ui.ctx().clone();
+                    self.brett_zurueckholen(&ctx);
+                }
+            });
+            return;
         }
+
+        ui.label(RichText::new("Klick auf einen Sound, um ihn abzuspielen.").color(GRAU));
+        ui.horizontal_wrapped(|ui| {
+            if knopf(ui, "In eigenem Fenster öffnen", GELB)
+                .on_hover_text("Das Soundboard bekommt ein eigenes Fenster, das du frei verschieben und in der Größe ändern kannst")
+                .clicked()
+            {
+                let ctx = ui.ctx().clone();
+                self.brett_rausziehen(&ctx);
+            }
+            let mut oben = self.immer_oben;
+            if ui
+                .checkbox(&mut oben, "Fenster immer im Vordergrund")
+                .on_hover_text("Praktisch beim Streamen: das Soundboard bleibt über allen anderen Fenstern")
+                .changed()
+            {
+                self.immer_oben = oben;
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::WindowLevel(if oben {
+                    egui::WindowLevel::AlwaysOnTop
+                } else {
+                    egui::WindowLevel::Normal
+                }));
+            }
+        });
         ui.add_space(8.0);
 
         if self.e.sounds.is_empty() {
             ui.label(RichText::new("In diesem Profil gibt es noch keine Sounds.").italics().color(GRAU));
             return;
         }
-
-        let abstand = 10.0;
-        let breite = ui.available_width();
-        let spalten = ((breite + abstand) / 170.0).floor().max(1.0) as usize;
-        let w = (breite - abstand * (spalten as f32 - 1.0)) / spalten as f32;
-        let h = 92.0;
-        let mut abspielen: Option<usize> = None;
-
-        let indizes: Vec<usize> = (0..self.e.sounds.len()).collect();
-        for reihe in indizes.chunks(spalten) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = abstand;
-                for &i in reihe {
-                    let (farbe, hell) = farben(i);
-                    let (rect, antwort) = ui.allocate_exact_size(vec2(w, h), Sense::click());
-                    let gedrueckt = antwort.is_pointer_button_down_on();
-                    let fill = if gedrueckt { farbe } else if antwort.hovered() { farbe.gamma_multiply(0.85) } else { hell };
-                    let p = ui.painter();
-                    p.rect(rect, Rounding::same(16.0), fill, Stroke::new(2.0_f32, farbe));
-                    let s = &self.e.sounds[i];
-                    let name = if s.name.trim().is_empty() { format!("Sound {}", i + 1) } else { s.name.clone() };
-                    let titel = if s.ist_zufall() { format!("🎲 {name}") } else { name };
-                    p.text(
-                        rect.center() - vec2(0.0, 12.0),
-                        egui::Align2::CENTER_CENTER,
-                        titel,
-                        egui::FontId::proportional(18.0),
-                        TINTE,
-                    );
-                    let mut tasten: Vec<String> = s.tasten.iter().map(|t| anzeigename(t)).collect();
-                    tasten.sort();
-                    let mut unten = tasten.join(" · ");
-                    if s.alle {
-                        unten = if unten.is_empty() { "alle anderen Tasten".into() } else { format!("{unten} · alle anderen") };
-                    }
-                    if unten.chars().count() > 28 {
-                        unten = unten.chars().take(27).collect::<String>() + "…";
-                    }
-                    p.text(
-                        rect.center() + vec2(0.0, 16.0),
-                        egui::Align2::CENTER_CENTER,
-                        unten,
-                        egui::FontId::proportional(13.0),
-                        GRAU,
-                    );
-                    if antwort.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        abspielen = Some(i);
-                    }
-                }
-            });
-            ui.add_space(abstand);
-        }
-        if let Some(i) = abspielen {
+        if let Some(i) = brett::kacheln(ui, &self.e.sounds) {
             self.anhoeren(i);
         }
     }

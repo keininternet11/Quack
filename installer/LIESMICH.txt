@@ -1,5 +1,5 @@
 ﻿==============================================================
-                  QUACK - Anleitung (Version 2.3)
+                  QUACK - Anleitung (Version 2.4)
 ==============================================================
 
 Quack lässt deinen PC quaken, wenn du bestimmte Tasten drückst.
@@ -167,6 +167,16 @@ Große farbige Knöpfe für alle Sounds des aktiven Profils.
 Klick drauf, und der Sound spielt. Mit "Fenster immer im
 Vordergrund" bleibt das Soundboard über allen anderen
 Fenstern - praktisch beim Streamen.
+
+Eigenes Fenster
+   "In eigenem Fenster öffnen" holt das Soundboard aus dem
+   Quack-Fenster heraus. Das neue Fenster ("Quack Soundboard")
+   kannst du frei verschieben und in der Größe ändern, es hat
+   seinen eigenen Haken "Immer im Vordergrund" und spielt
+   auch, wenn das Quack-Fenster minimiert ist.
+   "Zurück ins Quack-Fenster" oder das X am Fenster holt es
+   wieder zurück. Schließt du das Quack-Fenster ganz, geht
+   auch das Soundboard-Fenster zu.
 
 
 --------------------------------------------------------------

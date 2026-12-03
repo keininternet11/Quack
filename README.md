@@ -27,7 +27,7 @@ Oder unter **[Releases](https://github.com/keininternet11/Quack/releases/latest)
 - **Mikrofon-Aufnahme:** eigene Sounds aufnehmen, die Stille wird automatisch abgeschnitten
 - **Sound-Schnitt:** Wellenform mit Griffen für Anfang und Ende
 - **Profile:** z. B. „Gaming“ und „Stream“, Wechsel per Strg + Alt + W oder über die Taskleiste
-- **Soundboard:** große Knöpfe zum Abspielen, auf Wunsch immer im Vordergrund
+- **Soundboard:** große Knöpfe zum Abspielen, auch als eigenes Fenster und auf Wunsch immer im Vordergrund
 - **Sound-Pakete (.quackpack):** Profile mit allen Sounds exportieren und importieren
 - **Statistik:** heute, insgesamt, meistgedrückte Tasten und Sounds
 - **Pausieren per Tastenkombi** (Strg + Alt + Q) und eine **Ente in der Taskleiste**

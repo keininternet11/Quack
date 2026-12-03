@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, pos2, vec2, Color32, RichText, Rounding, Sense, Stroke};
 use rodio::{OutputStream, OutputStreamHandle};
 
+mod brett;
 mod seiten;
 mod werkzeuge;
 
@@ -88,6 +89,9 @@ struct App {
     hook_liefert: bool,
     mods_vorher: egui::Modifiers,
     aufnahme_anzahl: usize,
+    /// Soundboard im eigenen Fenster
+    brett: Arc<Mutex<brett::Brett>>,
+    icon: Arc<egui::IconData>,
 }
 
 impl App {
@@ -101,6 +105,7 @@ impl App {
                 e
             }
         };
+        let audio = OutputStream::try_default().ok();
         App {
             gespeichert: e.clone(),
             e,
@@ -126,7 +131,6 @@ impl App {
             aufnahme: None,
             loeschen_frage: None,
             rx: None,
-            audio: OutputStream::try_default().ok(),
             klang_cache: HashMap::new(),
             autostart: system::AUTOSTART_MOEGLICH && system::autostart_ist_an(),
             meldung: None,
@@ -134,6 +138,9 @@ impl App {
             hook_liefert: false,
             mods_vorher: egui::Modifiers::NONE,
             aufnahme_anzahl: 0,
+            brett: Arc::new(Mutex::new(brett::Brett::neu(audio.as_ref().map(|(_, h)| h.clone())))),
+            icon: Arc::new(egui::IconData { rgba: crate::bild::ente_rgba(64, false), width: 64, height: 64 }),
+            audio,
         }
     }
 
@@ -1223,6 +1230,7 @@ impl eframe::App for App {
 
         self.aufnahme_fenster_zeigen(ctx);
         self.schnitt_fenster_zeigen(ctx);
+        self.brett_zeigen(ctx);
     }
 }
 
