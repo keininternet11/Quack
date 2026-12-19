@@ -158,8 +158,27 @@ fn andere_quacks_beenden() {
         .status();
 }
 
+/// Linux: alle anderen Prozesse namens "quack" beenden (über /proc).
 #[cfg(not(windows))]
-fn andere_quacks_beenden() {}
+fn andere_quacks_beenden() {
+    let ich = std::process::id().to_string();
+    let Ok(eintraege) = std::fs::read_dir("/proc") else { return };
+    for e in eintraege.flatten() {
+        let pid = e.file_name().to_string_lossy().to_string();
+        if pid == ich || !pid.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let name = std::fs::read_to_string(e.path().join("comm")).unwrap_or_default();
+        if name.trim() == "quack" {
+            let _ = std::process::Command::new("kill")
+                .args(["-KILL", pid.as_str()])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        }
+    }
+}
 
 pub fn im_hintergrund_starten() -> std::io::Result<()> {
     let exe = std::env::current_exe()?;
@@ -240,17 +259,45 @@ pub fn autostart_setzen(an: bool) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err("reg.exe meldet einen Fehler".into()) }
 }
 
+// ================= Autostart (Linux) =================
+// Eine .desktop-Datei in ~/.config/autostart startet Quack bei der Anmeldung
+// (KDE Plasma, GNOME, XFCE … machen das alle so).
+
+#[cfg(not(windows))]
+fn autostart_datei() -> Option<std::path::PathBuf> {
+    let basis = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
+    Some(basis.join("autostart").join("quack.desktop"))
+}
+
 #[cfg(not(windows))]
 pub fn autostart_ist_an() -> bool {
-    false
+    autostart_datei().map_or(false, |p| p.exists())
 }
 
 #[cfg(not(windows))]
-pub fn autostart_setzen(_an: bool) -> Result<(), String> {
-    Err("Autostart gibt es nur unter Windows".into())
+pub fn autostart_setzen(an: bool) -> Result<(), String> {
+    let datei = autostart_datei().ok_or("Kein Home-Ordner gefunden")?;
+    if an {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        if let Some(ordner) = datei.parent() {
+            std::fs::create_dir_all(ordner).map_err(|e| e.to_string())?;
+        }
+        let inhalt = format!(
+            "[Desktop Entry]\nType=Application\nName=Quack\nComment=Quack im Hintergrund\n\
+             Exec=\"{}\" --hintergrund\nIcon=quack\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+            exe.display()
+        );
+        std::fs::write(&datei, inhalt).map_err(|e| e.to_string())
+    } else if datei.exists() {
+        std::fs::remove_file(&datei).map_err(|e| e.to_string())
+    } else {
+        Ok(())
+    }
 }
 
-pub const AUTOSTART_MOEGLICH: bool = cfg!(windows);
+pub const AUTOSTART_MOEGLICH: bool = cfg!(any(windows, target_os = "linux"));
 
 // ================= Konsole =================
 // Die exe hat unter Windows kein Konsolenfenster. Für Kommandozeilen-Befehle

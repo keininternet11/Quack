@@ -167,6 +167,7 @@
 <nav>
   <div class="innen">
     <a href="#installieren">Installieren</a>
+    <a href="#linux">Linux</a>
     <a href="#fenster">Fenster</a>
     <a href="#profile">Profile</a>
     <a href="#sounds">Sounds</a>
@@ -202,8 +203,21 @@
     </div>
   </section>
 
+  <section id="linux">
+    <h2><span class="nr">2</span> Installieren unter Linux</h2>
+    <p>Quack läuft auch unter <strong>CachyOS</strong>, Arch, Fedora, Ubuntu und anderen Linux-Systemen, mit Wayland und X11.</p>
+    <ol>
+      <li><strong>quack-linux.tar.gz</strong> herunterladen und entpacken.</li>
+      <li>Im entpackten Ordner ein Terminal öffnen und <code>./installieren.sh</code> starten.</li>
+      <li>Der Installer schaltet die <strong>Tastatur-Freigabe</strong> frei (Gruppe „input“, dafür fragt er nach dem sudo-Passwort), installiert bei Bedarf <code>pipewire-alsa</code> für den Ton und fragt nach dem Autostart.</li>
+      <li>Einmal <strong>ab- und wieder anmelden</strong>, dann im Startmenü auf <strong>Quack</strong> klicken.</li>
+    </ol>
+    <p class="klein">Quack landet in <code>~/.local/share/quack</code>, die Einstellungen in <code>~/.config/Quack</code>. Für ein Update entpackst du das neue Paket und startest <code>./installieren.sh</code> nochmal. Auf CachyOS/Arch kannst du Quack auch mit dem PKGBUILD aus dem Ordner <code>linux</code> im Quellcode bauen (<code>makepkg -si</code>).</p>
+    <div class="hinweis"><strong>Unterschiede zu Windows</strong>Die Ente sitzt im Systemabschnitt der Kontrollleiste, ein Linksklick öffnet das Fenster (unter GNOME braucht es die Erweiterung „AppIndicator“). „Immer im Vordergrund“ klappt unter Wayland nicht überall. In KDE geht es per Rechtsklick auf die Titelleiste → Mehr Aktionen → Immer im Vordergrund.</div>
+  </section>
+
   <section id="fenster">
-    <h2><span class="nr">2</span> Das Quack-Fenster</h2>
+    <h2><span class="nr">3</span> Das Quack-Fenster</h2>
     <p>Du öffnest es über <strong>Startmenü → Quack</strong> oder das Enten-Symbol auf dem Desktop. Ganz oben siehst du, ob Quack <strong>läuft</strong>, <strong>pausiert</strong> oder <strong>aus</strong> ist, mit den Knöpfen <strong>Starten/Stoppen</strong> und <strong>Pausieren/Fortsetzen</strong>. Darunter gibt es drei Seiten:</p>
     <div class="menue">
       <div class="gruppe"><b>⚙</b><span>Einstellungen<small>Profile, Sounds, Tasten und Allgemeines.</small></span></div>
@@ -215,13 +229,13 @@
   </section>
 
   <section id="profile">
-    <h2><span class="nr">3</span> Profile</h2>
+    <h2><span class="nr">4</span> Profile</h2>
     <p>Jedes Profil hat seine eigenen Sounds und Tasten. Oben auf der Seite <strong>Einstellungen</strong> wählst du das Profil aus, legst mit <strong>+ Neues Profil …</strong> ein leeres Profil oder eine Kopie an, benennst es um oder löschst es.</p>
     <p>Wechseln geht auch ohne Fenster: mit <kbd>Strg</kbd> + <kbd>Alt</kbd> + <kbd>W</kbd> (kurzer Ton, änderbar unter Allgemein) oder per Rechtsklick auf die Ente in der Taskleiste.</p>
   </section>
 
   <section id="sounds">
-    <h2><span class="nr">4</span> Sounds</h2>
+    <h2><span class="nr">5</span> Sounds</h2>
     <div class="menue">
       <div class="gruppe"><b>⌨</b><span>Tasten<small>Bei <strong>+ Tasten aufnehmen</strong> drückst du einfach die gewünschten Tasten und klickst auf <strong>Fertig</strong>. Mit <strong>+ Tastenkombi</strong> nimmst du eine Kombi wie <kbd>Strg</kbd> + <kbd>Z</kbd> auf, und <strong>×</strong> entfernt eine Taste. Mit <strong>Bei allen anderen Tasten</strong> kommt der Sound bei jeder Taste ohne eigenen Sound.</small></span></div>
       <div class="gruppe"><b>◐</b><span>Regler<small><strong>Lautstärke</strong> (0 bis 150 %), <strong>Wartezeit</strong> (so lange kommt der Sound nicht nochmal) und <strong>Tonhöhe variieren</strong> (jedes Abspielen klingt ein bisschen höher oder tiefer, dadurch weniger roboterhaft).</small></span></div>
@@ -232,7 +246,7 @@
   </section>
 
   <section id="aufnahme">
-    <h2><span class="nr">5</span> Mit dem Mikrofon aufnehmen</h2>
+    <h2><span class="nr">6</span> Mit dem Mikrofon aufnehmen</h2>
     <ol>
       <li>Klick auf <strong>+ Aufnehmen (Mikrofon)</strong> (für einen neuen Sound) oder bei einem Sound auf <strong>+ Variante … → Mit dem Mikrofon aufnehmen …</strong>.</li>
       <li>Wähl das Mikrofon und klick auf <strong>Aufnahme starten</strong>.</li>
@@ -243,42 +257,42 @@
   </section>
 
   <section id="schnitt">
-    <h2><span class="nr">6</span> Sounds zuschneiden</h2>
+    <h2><span class="nr">7</span> Sounds zuschneiden</h2>
     <p>Klick neben einer Sounddatei auf <strong>✂</strong>. Dann siehst du die Wellenform und ziehst die <strong>gelben Griffe</strong> auf Anfang und Ende. <strong>Auswahl anhören</strong> spielt den Ausschnitt ab, <strong>Stille wegschneiden</strong> setzt Anfang und Ende automatisch, und <strong>Lautstärke angleichen</strong> macht den Sound so laut wie die anderen. <strong>Übernehmen</strong> speichert den geschnittenen Sound, das Original bleibt erhalten.</p>
   </section>
 
   <section id="soundboard">
-    <h2><span class="nr">7</span> Soundboard</h2>
+    <h2><span class="nr">8</span> Soundboard</h2>
     <p>Hier gibt es große farbige Knöpfe für alle Sounds des aktiven Profils, ein Klick spielt den Sound ab. Mit <strong>Fenster immer im Vordergrund</strong> bleibt das Soundboard über allen anderen Fenstern, praktisch beim Streamen.</p>
     <p><strong>Eigenes Fenster:</strong> Mit <strong>In eigenem Fenster öffnen</strong> holst du das Soundboard aus dem Quack-Fenster heraus. Das Fenster „Quack Soundboard“ kannst du frei verschieben und in der Größe ändern. Es hat einen eigenen Haken <strong>Immer im Vordergrund</strong> und spielt auch dann, wenn das Quack-Fenster minimiert ist. Mit <strong>Zurück ins Quack-Fenster</strong> oder dem X ist es wieder im Quack-Fenster.</p>
     <p class="klein">Schließt du das Quack-Fenster ganz, geht auch das Soundboard-Fenster zu.</p>
   </section>
 
   <section id="pakete">
-    <h2><span class="nr">8</span> Sound-Pakete</h2>
+    <h2><span class="nr">9</span> Sound-Pakete</h2>
     <p>Ein Sound-Paket (<code>.quackpack</code>) ist ein Profil mit allen Sounds in einer Datei, zum Weitergeben an Freunde oder Zuschauer. Oben in der Profil-Leiste speicherst du mit <strong>Exportieren …</strong> das aktuelle Profil als Paket. <strong>Importieren …</strong> fügt ein Paket als neues Profil hinzu.</p>
   </section>
 
   <section id="statistik">
-    <h2><span class="nr">9</span> Statistik</h2>
+    <h2><span class="nr">10</span> Statistik</h2>
     <p>Die Seite zeigt, wie oft <strong>heute</strong> und <strong>insgesamt</strong> gequakt wurde, seit wann gezählt wird, die <strong>meistgedrückten Tasten</strong> und die beliebtesten <strong>Sounds</strong>. Gezählt wird, solange Quack im Hintergrund läuft.</p>
   </section>
 
   <section id="allgemein">
-    <h2><span class="nr">10</span> Allgemein, Pausieren und Taskleiste</h2>
+    <h2><span class="nr">11</span> Allgemein, Pausieren und Taskleiste</h2>
     <table>
       <tr><th>Einstellung</th><th>Was sie macht</th></tr>
       <tr><td><strong>Gesamtlautstärke</strong></td><td>Gilt für alle Sounds.</td></tr>
       <tr><td><strong>Pausieren per Tastenkombi</strong></td><td>Standard ist <kbd>Strg</kbd> + <kbd>Alt</kbd> + <kbd>Q</kbd> (linke Alt-Taste). Ein tiefer Ton heißt pausiert, ein hoher Ton heißt, Quack läuft wieder.</td></tr>
       <tr><td><strong>Profil wechseln per Tastenkombi</strong></td><td>Standard ist <kbd>Strg</kbd> + <kbd>Alt</kbd> + <kbd>W</kbd>.</td></tr>
-      <tr><td><strong>Mit Windows starten</strong></td><td>Quack startet bei jeder Anmeldung unsichtbar.</td></tr>
+      <tr><td><strong>Mit Windows starten</strong></td><td>Quack startet bei jeder Anmeldung unsichtbar (unter Linux heißt es „Beim Anmelden starten“).</td></tr>
     </table>
     <p><strong>Ente in der Taskleiste:</strong> Solange Quack läuft, sitzt unten rechts neben der Uhr eine kleine Ente, manchmal versteckt hinter <kbd>^</kbd>. Ist sie grau, ist Quack pausiert. Mit einem Rechtsklick kannst du das Fenster öffnen, pausieren bzw. fortsetzen, das Profil wechseln oder Quack beenden.</p>
     <p><strong>Neue Version:</strong> Gibt es auf GitHub eine neuere Version, zeigt das Fenster oben einen grünen Hinweis mit <strong>Herunterladen</strong>.</p>
   </section>
 
   <section id="probleme">
-    <h2><span class="nr">11</span> Probleme?</h2>
+    <h2><span class="nr">12</span> Probleme?</h2>
     <div class="problem">
       <h3>Kein Ton</h3>
       <ul>
@@ -300,15 +314,20 @@
       <h3>Aufnahme geht nicht</h3>
       <p>Schalte unter <strong>Windows-Einstellungen → Datenschutz → Mikrofon</strong> den Zugriff für Desktop-Apps ein und prüf, ob das richtige Mikrofon gewählt und nicht stumm ist.</p>
     </div>
+    <div class="problem">
+      <h3>Linux: Quack hört keine Tasten oder es gibt keinen Ton</h3>
+      <p>Hört Quack keine Tasten, zeigt das Fenster oben einen roten Hinweis. Führ dann einmal <code>sudo usermod -aG input $USER</code> aus und melde dich ab und wieder an. Fehlt der Ton, hilft auf CachyOS/Arch <code>sudo pacman -S --needed pipewire-alsa</code>.</p>
+    </div>
   </section>
 
   <section id="deinstallieren">
-    <h2><span class="nr">12</span> Deinstallieren</h2>
+    <h2><span class="nr">13</span> Deinstallieren</h2>
     <p>Klick im Startmenü unter Quack auf <strong>Quack deinstallieren</strong>. Oder geh in die <strong>Einstellungen → Apps → Installierte Apps → Quack</strong>. Dabei werden auch Autostart, Einstellungen, Profile, eigene Sounds und die Statistik entfernt.</p>
+    <p>Unter Linux startest du im Terminal <code>~/.local/share/quack/deinstallieren.sh</code>.</p>
   </section>
 
   <section id="profis">
-    <h2><span class="nr">13</span> Für Profis: Kommandozeile</h2>
+    <h2><span class="nr">14</span> Für Profis: Kommandozeile</h2>
     <table>
       <tr><th>Befehl</th><th>Was passiert</th></tr>
       <tr><td><code>quack.exe</code></td><td>Öffnet das Quack-Fenster.</td></tr>
@@ -318,7 +337,7 @@
       <tr><td><code>quack.exe --all</code></td><td>Quakt bei jeder Taste.</td></tr>
       <tr><td><code>quack.exe --learn</code></td><td>Zeigt die Namen der Tasten, die du drückst.</td></tr>
     </table>
-    <p class="klein">Einstellungen, eigene Sounds und Statistik liegen in <code>%APPDATA%\Quack</code>. Den Quellcode findest du auf <a href="https://github.com/keininternet11/Quack">github.com/keininternet11/Quack</a>.</p>
+    <p class="klein">Einstellungen, eigene Sounds und Statistik liegen in <code>%APPDATA%\Quack</code> (Linux: <code>~/.config/Quack</code>). Den Quellcode findest du auf <a href="https://github.com/keininternet11/Quack">github.com/keininternet11/Quack</a>.</p>
   </section>
 
 </main>

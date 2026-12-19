@@ -163,6 +163,7 @@ impl App {
 
         let builder = egui::ViewportBuilder::default()
             .with_title(titel)
+            .with_app_id("quack")
             .with_inner_size([520.0, 420.0])
             .with_min_inner_size([300.0, 220.0])
             .with_icon(self.icon.clone())

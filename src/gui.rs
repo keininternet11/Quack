@@ -36,6 +36,7 @@ pub fn starten() {
     let optionen = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Quack")
+            .with_app_id("quack")
             .with_inner_size([540.0, 760.0])
             .with_min_inner_size([420.0, 480.0])
             .with_icon(egui::IconData { rgba: crate::bild::ente_rgba(64, false), width: 64, height: 64 }),
@@ -92,7 +93,12 @@ struct App {
     /// Soundboard im eigenen Fenster
     brett: Arc<Mutex<brett::Brett>>,
     icon: Arc<egui::IconData>,
+    /// Linux: Ist /dev/input lesbar?
+    tastatur_ok: bool,
 }
+
+/// So kommt man unter Linux in die Gruppe "input".
+const EINGABE_BEFEHL: &str = "sudo usermod -aG input $USER";
 
 impl App {
     fn neu(cc: &eframe::CreationContext) -> Self {
@@ -140,6 +146,7 @@ impl App {
             aufnahme_anzahl: 0,
             brett: Arc::new(Mutex::new(brett::Brett::neu(audio.as_ref().map(|(_, h)| h.clone())))),
             icon: Arc::new(egui::IconData { rgba: crate::bild::ente_rgba(64, false), width: 64, height: 64 }),
+            tastatur_ok: tastatur::lesbar(),
             audio,
         }
     }
@@ -420,6 +427,43 @@ impl App {
             });
         ui.add_space(14.0);
 
+        // Linux: Darf Quack die Tastatur lesen?
+        if !self.tastatur_ok {
+            egui::Frame::none()
+                .fill(Color32::from_rgb(0xFD, 0xE8, 0xE8))
+                .stroke(Stroke::new(1.5_f32, ROT))
+                .rounding(Rounding::same(14.0))
+                .inner_margin(egui::Margin::same(14.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new("Quack kann deine Tastatur noch nicht lesen.").strong().color(TINTE));
+                    ui.label(
+                        RichText::new(
+                            "Dafür musst du einmal in die Gruppe „input“. Führ diesen Befehl im Terminal aus \
+                             und melde dich danach einmal ab und wieder an:",
+                        )
+                        .size(13.5)
+                        .color(GRAU),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(EINGABE_BEFEHL).monospace().color(TINTE));
+                        if knopf(ui, "Kopieren", KARTE).clicked() {
+                            ui.ctx().copy_text(EINGABE_BEFEHL.to_string());
+                            self.melden("Befehl kopiert. Jetzt im Terminal einfügen (Strg+Umschalt+V).", false);
+                        }
+                        if knopf(ui, "Nochmal prüfen", KARTE).clicked() {
+                            self.tastatur_ok = tastatur::lesbar();
+                            if self.tastatur_ok {
+                                self.melden("Super, Quack kann die Tastatur jetzt lesen!", false);
+                            } else {
+                                self.melden("Noch nicht. Hast du dich nach dem Befehl ab- und wieder angemeldet?", true);
+                            }
+                        }
+                    });
+                });
+            ui.add_space(14.0);
+        }
+
         // Neue Version auf GitHub?
         let neu = self.update.lock().ok().and_then(|g| g.clone());
         if let Some(v) = neu {
@@ -437,7 +481,11 @@ impl App {
                         }
                     });
                     ui.label(
-                        RichText::new("Lad das neue Setup herunter und installier es einfach über die alte Version.")
+                        RichText::new(if cfg!(windows) {
+                            "Lad das neue Setup herunter und installier es einfach über die alte Version."
+                        } else {
+                            "Lad das neue Linux-Paket herunter und starte installieren.sh einfach nochmal."
+                        })
                             .size(13.5)
                             .color(GRAU),
                     );
@@ -906,7 +954,14 @@ impl App {
                 ui.add_space(4.0);
                 let mut an = self.autostart;
                 if ui
-                    .checkbox(&mut an, "Mit Windows starten (unsichtbar im Hintergrund)")
+                    .checkbox(
+                        &mut an,
+                        if cfg!(windows) {
+                            "Mit Windows starten (unsichtbar im Hintergrund)"
+                        } else {
+                            "Beim Anmelden starten (unsichtbar im Hintergrund)"
+                        },
+                    )
                     .changed()
                 {
                     match system::autostart_setzen(an) {

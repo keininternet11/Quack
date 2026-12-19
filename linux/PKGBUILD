@@ -1,0 +1,38 @@
+# Quack für CachyOS / Arch Linux – baut Quack aus dem Quellcode.
+#   makepkg -si
+pkgname=quack
+pkgver=2.5.0
+pkgrel=1
+pkgdesc="Dein PC quakt bei deinen Tasten – Tasten-Sounds, Soundboard und mehr"
+arch=('x86_64' 'aarch64')
+url="https://github.com/keininternet11/Quack"
+license=('unknown')
+depends=('alsa-lib' 'gcc-libs' 'glibc')
+optdepends=('pipewire-alsa: Ton über PipeWire'
+            'xdg-desktop-portal: Dateiauswahl für eigene Sounds und Sound-Pakete')
+makedepends=('cargo' 'git')
+install=quack.install
+source=("quack::git+https://github.com/keininternet11/Quack.git#tag=v${pkgver%.0}")
+sha256sums=('SKIP')
+
+prepare() {
+    cd quack
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    cd quack
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo build --frozen --release
+}
+
+package() {
+    cd quack
+    install -Dm755 target/release/quack "$pkgdir/usr/bin/quack"
+    install -Dm644 installer/quack.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/quack.png"
+    install -Dm644 linux/quack.desktop "$pkgdir/usr/share/applications/quack.desktop"
+    install -Dm644 installer/Anleitung.html "$pkgdir/usr/share/doc/quack/Anleitung.html"
+    install -Dm644 installer/LIESMICH.txt "$pkgdir/usr/share/doc/quack/LIESMICH.txt"
+}

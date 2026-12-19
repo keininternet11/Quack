@@ -1,5 +1,5 @@
 ﻿==============================================================
-                  QUACK - Anleitung (Version 2.4)
+                  QUACK - Anleitung (Version 2.5)
 ==============================================================
 
 Quack lässt deinen PC quaken, wenn du bestimmte Tasten drückst.
@@ -40,11 +40,49 @@ App-Steuerung" von Windows an. Ausschalten unter:
 
 
 --------------------------------------------------------------
-2. DAS QUACK-FENSTER
+2. INSTALLIEREN UNTER LINUX (CachyOS, Arch, Fedora, Ubuntu …)
+--------------------------------------------------------------
+
+1. quack-linux.tar.gz herunterladen und entpacken
+   (Rechtsklick -> Entpacken, oder: tar xzf quack-linux.tar.gz).
+2. Im entpackten Ordner ein Terminal öffnen und starten:
+      ./installieren.sh
+3. Der Installer fragt nach:
+   - der Tastatur-Freigabe: Quack muss in die Gruppe "input",
+     damit es deine Tasten hört (sudo-Passwort nötig).
+     Danach einmal ab- und wieder anmelden!
+   - pipewire-alsa, falls das für den Ton noch fehlt
+   - dem Autostart beim Anmelden
+4. Fertig: Startmenü -> "Quack".
+
+Quack wird für deinen Benutzer installiert:
+   ~/.local/share/quack
+Einstellungen, eigene Sounds und Statistik liegen in:
+   ~/.config/Quack
+
+Update: neues Paket entpacken und ./installieren.sh nochmal
+starten. Einstellungen und Sounds bleiben erhalten.
+
+CachyOS/Arch: Im Quellcode (Ordner linux) gibt es auch ein
+PKGBUILD. Damit baut "makepkg -si" Quack selbst.
+
+Unterschiede zu Windows
+   - Tasten werden direkt von der Tastatur gelesen. Das klappt
+     unter Wayland und X11, in jedem Programm und Spiel.
+   - Die Ente sitzt im Systemabschnitt der Kontrollleiste (KDE
+     Plasma). Linksklick öffnet das Quack-Fenster. Unter GNOME
+     braucht es dafür die Erweiterung "AppIndicator".
+   - "Immer im Vordergrund" geht unter Wayland nicht überall.
+     In KDE: Rechtsklick auf die Titelleiste -> Mehr Aktionen
+     -> Immer im Vordergrund.
+
+
+--------------------------------------------------------------
+3. DAS QUACK-FENSTER
 --------------------------------------------------------------
 
 Öffnen: Startmenü -> "Quack" (oder das Enten-Symbol auf dem
-Desktop).
+Desktop, nur Windows).
 
 Ganz oben siehst du, ob Quack läuft, pausiert oder aus ist:
    Starten / Stoppen        schaltet Quack an und aus
@@ -66,7 +104,7 @@ Hintergrund weiter, bis du auf "Stoppen" klickst.
 
 
 --------------------------------------------------------------
-3. PROFILE
+4. PROFILE
 --------------------------------------------------------------
 
 Jedes Profil hat seine eigenen Sounds und Tasten.
@@ -82,7 +120,7 @@ Profil wechseln geht auch ohne Fenster:
 
 
 --------------------------------------------------------------
-4. SOUNDS
+5. SOUNDS
 --------------------------------------------------------------
 
 Jeder Sound hat eine eigene Karte mit eigener Farbe:
@@ -101,7 +139,7 @@ Jeder Sound hat eine eigene Karte mit eigener Farbe:
    Tonhöhe variieren     jedes Abspielen klingt ein bisschen
                          höher oder tiefer (0 = immer gleich)
    Anhören               spielt den Sound ab
-   ✂ (neben der Datei)   Sound zuschneiden, siehe Abschnitt 6
+   ✂ (neben der Datei)   Sound zuschneiden, siehe Abschnitt 7
    + Variante …          weitere Datei für denselben Sound:
                          eigene Datei, eingebaut oder per
                          Mikrofon aufnehmen
@@ -118,7 +156,7 @@ Neuer Sound
    + Eingebauter Sound …        Ente, "Kann es sein …" oder
                                 Synth-Quak
    + Aufnehmen (Mikrofon)       eigenen Sound aufnehmen,
-                                siehe Abschnitt 5
+                                siehe Abschnitt 6
    + Zufalls-Sound              spielt bei seiner Taste einen
                                 deiner ANDEREN Sounds. Du hakst
                                 an, welche mitmachen, und wählst
@@ -129,7 +167,7 @@ einen anderen Sound, verliert sie den alten automatisch.
 
 
 --------------------------------------------------------------
-5. MIT DEM MIKROFON AUFNEHMEN
+6. MIT DEM MIKROFON AUFNEHMEN
 --------------------------------------------------------------
 
 1. "+ Aufnehmen (Mikrofon)" (neuer Sound) oder bei einem Sound
@@ -146,7 +184,7 @@ das Mikrofon erlauben" an ist.
 
 
 --------------------------------------------------------------
-6. SOUNDS ZUSCHNEIDEN
+7. SOUNDS ZUSCHNEIDEN
 --------------------------------------------------------------
 
 Klick neben einer Sounddatei auf ✂. Du siehst die Wellenform:
@@ -160,7 +198,7 @@ Klick neben einer Sounddatei auf ✂. Du siehst die Wellenform:
 
 
 --------------------------------------------------------------
-7. SOUNDBOARD
+8. SOUNDBOARD
 --------------------------------------------------------------
 
 Große farbige Knöpfe für alle Sounds des aktiven Profils.
@@ -180,7 +218,7 @@ Eigenes Fenster
 
 
 --------------------------------------------------------------
-8. SOUND-PAKETE
+9. SOUND-PAKETE
 --------------------------------------------------------------
 
 Ein Sound-Paket (.quackpack) ist ein Profil mit allen Sounds
@@ -193,7 +231,7 @@ Beides findest du oben in der Profil-Leiste.
 
 
 --------------------------------------------------------------
-9. STATISTIK
+10. STATISTIK
 --------------------------------------------------------------
 
 Zeigt, wie oft heute und insgesamt gequakt wurde, seit wann
@@ -203,7 +241,7 @@ Sounds. Gezählt wird, solange Quack im Hintergrund läuft.
 
 
 --------------------------------------------------------------
-10. ALLGEMEIN, PAUSIEREN UND TASKLEISTE
+11. ALLGEMEIN, PAUSIEREN UND TASKLEISTE
 --------------------------------------------------------------
 
    Gesamtlautstärke     gilt für alle Sounds
@@ -214,7 +252,8 @@ Sounds. Gezählt wird, solange Quack im Hintergrund läuft.
    Profil wechseln per Tastenkombi
                         Standard: Strg + Alt + W
    Mit Windows starten  Quack startet bei jeder Anmeldung
-                        unsichtbar im Hintergrund
+                        unsichtbar im Hintergrund (Linux:
+                        "Beim Anmelden starten")
 
 Ente in der Taskleiste
    Solange Quack läuft, sitzt unten rechts neben der Uhr eine
@@ -231,7 +270,7 @@ Neue Version
 
 
 --------------------------------------------------------------
-11. STARTMENÜ
+12. STARTMENÜ
 --------------------------------------------------------------
 
    Quack                öffnet das Quack-Fenster
@@ -241,7 +280,7 @@ Neue Version
 
 
 --------------------------------------------------------------
-12. PROBLEME?
+13. PROBLEME?
 --------------------------------------------------------------
 
 Kein Ton
@@ -269,24 +308,34 @@ Aufnahme geht nicht
       "Desktop-Apps den Zugriff erlauben" einschalten.
    -> Ist das richtige Mikrofon ausgewählt und nicht stumm?
 
+Linux: Quack hört keine Tasten
+   -> Das Quack-Fenster zeigt dann oben einen roten Hinweis.
+      Einmal im Terminal: sudo usermod -aG input $USER
+      Danach ab- und wieder anmelden.
+
+Linux: kein Ton
+   -> CachyOS/Arch: sudo pacman -S --needed pipewire-alsa
+
 Das Quack-Fenster geht nicht auf
    -> Das Fenster braucht einen aktuellen Grafiktreiber.
       Quack selbst funktioniert trotzdem.
 
 
 --------------------------------------------------------------
-13. DEINSTALLIEREN
+14. DEINSTALLIEREN
 --------------------------------------------------------------
 
 Startmenü -> Quack -> "Quack deinstallieren"
 oder: Einstellungen -> Apps -> Installierte Apps -> Quack.
+
+Linux: im Terminal ~/.local/share/quack/deinstallieren.sh
 
 Dabei werden auch Autostart, Einstellungen, Profile, eigene
 Sounds und die Statistik entfernt.
 
 
 --------------------------------------------------------------
-14. FÜR FORTGESCHRITTENE: KOMMANDOZEILE
+15. FÜR FORTGESCHRITTENE: KOMMANDOZEILE
 --------------------------------------------------------------
 
    quack.exe                   öffnet das Quack-Fenster
@@ -300,7 +349,7 @@ Sounds und die Statistik entfernt.
    quack.exe --sound2 datei.mp3 ersetzt die Datei des 2. Sounds
 
 Einstellungen, eigene Sounds und Statistik liegen in
-%APPDATA%\Quack.
+%APPDATA%\Quack (Linux: ~/.config/Quack).
 
 Selbst bauen (Rust nötig):
    cargo build --release

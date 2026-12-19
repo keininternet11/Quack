@@ -90,6 +90,17 @@ pub struct Ereignis {
 }
 
 // ================= Linux: evdev (/dev/input) =================
+/// Kann Quack mindestens eine Tastatur lesen? (Linux: Gruppe "input" nötig)
+#[cfg(target_os = "linux")]
+pub fn lesbar() -> bool {
+    evdev::enumerate().any(|(_, d)| d.supported_keys().map_or(false, |k| k.contains(evdev::Key::KEY_A)))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn lesbar() -> bool {
+    true
+}
+
 /// Startet das Abhören. Gibt `false` zurück, wenn keine Tastatur lesbar ist.
 #[cfg(target_os = "linux")]
 pub fn starten(tx: mpsc::Sender<Ereignis>) -> bool {

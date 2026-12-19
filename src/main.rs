@@ -164,9 +164,9 @@ fn quaken_lassen(
         return;
     }
 
-    // Taskleisten-Symbol (nur Windows, nur im Hintergrund-Betrieb)
+    // Taskleisten-Symbol (Windows und Linux, nur im Hintergrund-Betrieb)
     let profil_anzeige = Arc::new(Mutex::new(profil_text(&aktuell)));
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     if hintergrund {
         tray::starten(befehl_tx.clone(), pausiert.clone(), profil_anzeige.clone());
     }

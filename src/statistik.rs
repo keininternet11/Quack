@@ -123,14 +123,46 @@ fn zeitzone_sekunden() -> i64 {
     -bias * 60
 }
 
+/// Linux: Zeitverschiebung über `date +%z` (z. B. "+0100"), einmal gemerkt.
 #[cfg(not(windows))]
 fn zeitzone_sekunden() -> i64 {
-    0
+    static WERT: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+    *WERT.get_or_init(|| {
+        let text = std::process::Command::new("date")
+            .arg("+%z")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        zeitzone_aus_text(&text)
+    })
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+fn zeitzone_aus_text(t: &str) -> i64 {
+    let (vorzeichen, rest) = match t.chars().next() {
+        Some('+') => (1, &t[1..]),
+        Some('-') => (-1, &t[1..]),
+        _ => return 0,
+    };
+    if rest.len() != 4 || !rest.chars().all(|c| c.is_ascii_digit()) {
+        return 0;
+    }
+    let h: i64 = rest[..2].parse().unwrap_or(0);
+    let m: i64 = rest[2..].parse().unwrap_or(0);
+    vorzeichen * (h * 3600 + m * 60)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zeitzone_lesen() {
+        assert_eq!(zeitzone_aus_text("+0100"), 3600);
+        assert_eq!(zeitzone_aus_text("-0530"), -(5 * 3600 + 30 * 60));
+        assert_eq!(zeitzone_aus_text("quatsch"), 0);
+    }
 
     #[test]
     fn datum_stimmt() {

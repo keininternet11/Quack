@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Quack
+GenericName=Tasten-Sounds
+Comment=Dein PC quakt bei deinen Tasten
+Exec=quack
+Icon=quack
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+Keywords=quack;ente;sound;soundboard;tasten;
+StartupWMClass=quack

@@ -1,0 +1,10 @@
+post_install() {
+    echo "🦆 Quack ist installiert!"
+    echo "   Damit Quack deine Tasten hört, musst du in der Gruppe 'input' sein:"
+    echo "     sudo usermod -aG input \$USER"
+    echo "   Danach einmal ab- und wieder anmelden und Quack im Startmenü öffnen."
+}
+
+post_upgrade() {
+    echo "🦆 Quack ist aktualisiert. Läuft es gerade, einmal auf Stoppen und Starten klicken."
+}

@@ -12,11 +12,25 @@ Alles stellst du bequem im **Quack-Fenster** ein, ganz ohne Konsole.
 
 **[QuackSetup.exe herunterladen](https://github.com/keininternet11/Quack/releases/latest/download/QuackSetup.exe)** (Windows 10/11)
 
+**[quack-linux.tar.gz herunterladen](https://github.com/keininternet11/Quack/releases/latest/download/quack-linux.tar.gz)** (Linux: CachyOS, Arch, Fedora, Ubuntu … mit Wayland oder X11)
+
 Oder unter **[Releases](https://github.com/keininternet11/Quack/releases/latest)**, dort liegt auch die Anleitung als HTML-Datei.
 
 > **Windows-Warnung?** Quack ist nicht offiziell signiert. Bei „Der Computer wurde durch Windows geschützt“ klickst du auf **Weitere Informationen → Trotzdem ausführen**.
 > Wird das Setup komplett blockiert, ist die *Intelligente App-Steuerung* an:
 > Windows-Sicherheit → App- & Browsersteuerung → Intelligente App-Steuerung → Aus.
+
+### 🐧 Linux
+
+```bash
+tar xzf quack-linux.tar.gz
+cd quack
+./installieren.sh
+```
+
+Der Installer legt Quack in `~/.local/share/quack` ab, trägt es ins Startmenü ein und schaltet die Tastatur-Freigabe frei (Gruppe `input`, danach einmal ab- und wieder anmelden). Auf CachyOS/Arch installiert er bei Bedarf `pipewire-alsa` für den Ton. Entfernen: `~/.local/share/quack/deinstallieren.sh`.
+
+Auf **CachyOS/Arch** geht auch das PKGBUILD im Ordner [`linux/`](linux): `makepkg -si`.
 
 ## ✨ Was Quack kann
 
@@ -32,6 +46,7 @@ Oder unter **[Releases](https://github.com/keininternet11/Quack/releases/latest)
 - **Statistik:** heute, insgesamt, meistgedrückte Tasten und Sounds
 - **Pausieren per Tastenkombi** (Strg + Alt + Q) und eine **Ente in der Taskleiste**
 - **Autostart**, **Update-Hinweis**, Installation ohne Admin-Rechte
+- **Windows und Linux** (CachyOS, Arch, Fedora, Ubuntu …)
 
 ## 🎮 Benutzen
 
@@ -76,7 +91,13 @@ Das Fenster ist mit [egui](https://github.com/emilk/egui) gebaut. Die eingebaute
 2. Im Ordner `installer/`: `makensis -INPUTCHARSET UTF8 einstellungen.nsi`
 3. Danach: `makensis -INPUTCHARSET UTF8 quack.nsi` erzeugt `QuackSetup.exe`
 
-Unter Linux läuft Quack auch. Dein Benutzer muss dafür in der Gruppe `input` sein: `sudo usermod -aG input $USER`.
+**Unter Linux** bauen (CachyOS/Arch: `sudo pacman -S rust alsa-lib`):
+
+```bash
+cargo build --release
+```
+
+Die Tasten liest Quack unter Linux direkt über `/dev/input` (klappt unter Wayland und X11). Dein Benutzer muss dafür in der Gruppe `input` sein: `sudo usermod -aG input $USER`. Die Ente in der Taskleiste läuft über StatusNotifierItem (KDE Plasma, unter GNOME mit der AppIndicator-Erweiterung).
 
 ## 🔊 Sounds
 

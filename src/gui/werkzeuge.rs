@@ -159,9 +159,11 @@ impl App {
                     AZustand::Fehler(e) => {
                         ui.label(RichText::new(e).strong().color(ROT));
                         ui.label(
-                            RichText::new(
-                                "Tipp: Unter Windows-Einstellungen > Datenschutz > Mikrofon muss „Desktop-Apps den Zugriff erlauben“ an sein.",
-                            )
+                            RichText::new(if cfg!(windows) {
+                                "Tipp: Unter Windows-Einstellungen > Datenschutz > Mikrofon muss „Desktop-Apps den Zugriff erlauben“ an sein."
+                            } else {
+                                "Tipp: Prüf in den Systemeinstellungen unter Audio, ob das Mikrofon an und nicht stumm ist."
+                            })
                             .size(13.5)
                             .color(GRAU),
                         );

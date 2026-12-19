@@ -1,6 +1,6 @@
 [package]
 name = "quack"
-version = "2.4.0"
+version = "2.5.0"
 edition = "2021"
 
 [dependencies]
@@ -13,13 +13,15 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 # Update-Prüfung auf GitHub
 ureq = { version = "2", default-features = false, features = ["tls"] }
 
-# Taskleisten-Symbol (unter Linux nur zum Prüfen mitgebaut)
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+# Taskleisten-Symbol unter Windows
+[target.'cfg(windows)'.dependencies]
 tray-icon = { version = "0.19", default-features = false }
 
 # Linux: Tastatur direkt über /dev/input lesen (klappt unter Wayland UND X11)
 [target.'cfg(target_os = "linux")'.dependencies]
 evdev = "0.12"
+# Ente in der Taskleiste (KDE Plasma & Co.), ohne GTK
+ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 
 # Windows / macOS: globaler Tastatur-Hook
